@@ -4,7 +4,7 @@ import { caminhoDe } from '../lib/ganchos'
 import { comprimir } from '../lib/imagem'
 import { isbn13 } from '../lib/texto'
 import type { Livro, Lugar } from '../lib/tipos'
-import { CapaConcreta } from './CapaConcreta'
+import { CapaImagem } from './Capa'
 import { Endereco } from './Endereco'
 import { EscolherLugar } from './EscolherLugar'
 
@@ -93,13 +93,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
     <form onSubmit={enviar} className="flex flex-col gap-4">
       <div className="flex gap-4">
         <div className="w-[34%] shrink-0">
-          <div className="aspect-[2/3] overflow-hidden bg-folha ring-1 ring-tinta/15">
-            {imagem ? (
-              <img src={imagem} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-            ) : (
-              <CapaConcreta id={id} titulo={d.titulo || 'sem título'} autor={d.autores.split(',')[0]} className="h-full w-full" />
-            )}
-          </div>
+          <CapaImagem id={id} titulo={d.titulo || 'sem título'} autor={d.autores.split(',')[0]} url={imagem} />
           <button type="button" onClick={() => arquivo.current?.click()} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 text-[14px] font-medium ring-1 ring-tinta/30 ring-inset">
             <Camera size={17} aria-hidden="true" /> {foto || fotoAtualUrl ? 'trocar foto' : 'foto da capa'}
           </button>

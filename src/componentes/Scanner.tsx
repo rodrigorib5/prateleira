@@ -73,6 +73,15 @@ export function Scanner({ ativo, onIsbn }: Props) {
     }
   }, [estado, ativo])
 
+  if (estado === 'sem-permissao' || estado === 'sem-camera')
+    return (
+      <p role="status" className="border-t-2 border-tinta pt-3 text-[15px]">
+        {estado === 'sem-permissao'
+          ? 'Sem permissão para a câmera. Libere nas configurações do celular, ou digite o ISBN abaixo.'
+          : 'Não deu para abrir a câmera. Digite o ISBN abaixo ou use a aba foto.'}
+      </p>
+    )
+
   return (
     <div className="relative aspect-[4/3] w-full overflow-hidden bg-bloco text-bloco-tinta">
       <video ref={video} playsInline muted className={`h-full w-full object-cover ${ativo ? '' : 'opacity-40'}`} />
@@ -84,8 +93,6 @@ export function Scanner({ ativo, onIsbn }: Props) {
       <p role="status" className="absolute inset-x-0 bottom-0 bg-bloco/85 px-3 py-2 text-[15px]">
         {estado === 'abrindo' && 'abrindo a câmera…'}
         {estado === 'lendo' && (ativo ? 'aponte para o código de barras atrás do livro' : 'pausado')}
-        {estado === 'sem-permissao' && 'Sem permissão para a câmera. Libere nas configurações do celular, ou digite o ISBN abaixo.'}
-        {estado === 'sem-camera' && 'Não deu para abrir a câmera. Digite o ISBN abaixo ou use a foto da capa.'}
       </p>
     </div>
   )

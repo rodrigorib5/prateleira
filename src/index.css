@@ -41,11 +41,11 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --papel: #121212;
-    --folha: #1c1c1b;
+    --papel: #1a1a18;
+    --folha: #242422;
     --tinta: #f2f2ee;
     --tinta-2: #a9a9a1;
-    --filete: #333331;
+    --filete: #3a3a37;
     --bloco: #000000;
     --bloco-tinta: #f2f2ee;
     --bloco-2: #232322;

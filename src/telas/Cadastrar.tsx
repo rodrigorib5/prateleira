@@ -1,7 +1,6 @@
 import { ArrowLeft, Camera, Keyboard, Loader2, MapPin, ScanBarcode, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Capa } from '../componentes/Capa'
-import { CapaConcreta } from '../componentes/CapaConcreta'
+import { Capa, CapaImagem } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
 import { FormLivro, type Rascunho } from '../componentes/FormLivro'
@@ -135,12 +134,17 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
       <div className="flex items-center gap-2 border-b border-filete px-4 py-2">
         <button type="button" onClick={() => setEscolhendo(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
           <MapPin size={18} aria-hidden="true" className="shrink-0" />
-          <span className="text-[13px] text-tinta-2">vai para</span>
+          <span className="shrink-0 text-[13px] whitespace-nowrap text-tinta-2">vai para</span>
           <Endereco caminho={caminho} compacto className="min-w-0 text-[15px] font-medium" />
         </button>
         {modo === 'codigo' && (
           <label className="flex h-11 shrink-0 items-center gap-2 text-[14px] font-medium">
-            <input type="checkbox" checked={serie} onChange={(e) => setSerie(e.target.checked)} className="h-5 w-5 accent-[var(--tinta)]" />
+            <input
+              type="checkbox"
+              checked={serie}
+              onChange={(e) => setSerie(e.target.checked)}
+              className="grid h-5 w-5 appearance-none place-content-center rounded-none border border-tinta bg-papel before:h-2.5 before:w-2.5 before:bg-tinta before:opacity-0 before:content-[''] checked:before:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+            />
             em série
           </label>
         )}
@@ -149,7 +153,10 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
       <main className="flex-1 px-4 pt-4 pb-10">
         {modo === 'codigo' && (
           <>
-            <Scanner ativo={etapa.tipo === 'procurar'} onIsbn={(i) => void porCodigo(i)} />
+            {/* fica montado (a câmera não fecha), mas sai da frente quando há um livro na tela */}
+            <div className={etapa.tipo === 'procurar' || etapa.tipo === 'buscando' ? '' : 'hidden'}>
+              <Scanner ativo={etapa.tipo === 'procurar'} onIsbn={(i) => void porCodigo(i)} />
+            </div>
             {serie && <p className="mt-2 text-[14px] text-tinta-2">Em série: cada livro lido é salvo direto em “{caminho.map((l) => l.nome).join(' › ') || 'sem lugar'}”. Repetidos param para você decidir.</p>}
             {etapa.tipo === 'procurar' && <DigitarIsbn onIsbn={(i) => void porCodigo(i)} />}
           </>
@@ -278,13 +285,7 @@ function Resultados({ lista, onEscolher }: { lista: Achado[]; onEscolher: (a: Ac
       {lista.map((a, i) => (
         <li key={`${a.isbn}-${i}`}>
           <button type="button" onClick={() => onEscolher(a)} className="flex w-full gap-3 py-3 text-left active:bg-folha">
-            <div className="aspect-[2/3] w-12 shrink-0 overflow-hidden bg-folha ring-1 ring-tinta/15">
-              {a.capa_url ? (
-                <img src={a.capa_url.replace('-L.jpg', '-M.jpg')} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-              ) : (
-                <CapaConcreta id={a.titulo + i} titulo={a.titulo} className="h-full w-full" />
-              )}
-            </div>
+            <CapaImagem id={a.titulo + i} titulo={a.titulo} autor={a.autores[0]} url={a.capa_url?.replace('-L.jpg', '-M.jpg')} className="w-12 shrink-0" />
             <span className="min-w-0">
               <span className="block text-[16px] leading-tight font-medium">{a.titulo}</span>
               <span className="mt-0.5 block truncate text-[14px] text-tinta-2">{[a.autores[0], a.ano, a.editora].filter(Boolean).join(' · ')}</span>
@@ -428,7 +429,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
         </>
       ) : (
         <div className="flex gap-4">
-          {url && <img src={url} alt="Foto da capa" className="aspect-[2/3] w-[34%] shrink-0 object-cover ring-1 ring-tinta/15" />}
+          {url && <CapaImagem id="foto" titulo="foto da capa" url={url} className="w-[34%] shrink-0" />}
           <div className="min-w-0 flex-1">
             {fase !== 'pronto' ? (
               <p role="status" className="flex items-center gap-2 text-[16px]">

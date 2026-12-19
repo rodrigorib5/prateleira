@@ -87,8 +87,9 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
         </div>
 
         {/* Onde está / com quem está */}
-        <section aria-labelledby="t-onde" className="mt-7">
-          <h2 id="t-onde" className="border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2">
+        <section aria-labelledby="t-onde" className="mt-7 border-t-2 border-tinta pt-1">
+          {/* o bloco laranja e a escada já se explicam: o título fica só para leitor de tela */}
+          <h2 id="t-onde" className="sr-only">
             {emprestimo ? 'com quem está' : 'onde está'}
           </h2>
           {emprestimo ? (
@@ -131,7 +132,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
 
         {/* Leitura de cada um */}
         <section aria-labelledby="t-leitura" className="mt-8">
-          <h2 id="t-leitura" className="border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2">
+          <h2 id="t-leitura" className="border-t-2 border-tinta pt-3 text-[22px] leading-none font-semibold">
             leitura
           </h2>
           {slots.map((s) => (
@@ -141,7 +142,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
 
         {historico.length > 0 && (
           <section aria-labelledby="t-hist" className="mt-8">
-            <h2 id="t-hist" className="border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2">
+            <h2 id="t-hist" className="border-t-2 border-tinta pt-3 text-[22px] leading-none font-semibold">
               já esteve com
             </h2>
             <ul className="mt-1 divide-y divide-filete">

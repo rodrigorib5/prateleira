@@ -177,7 +177,7 @@ function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onA
       </div>
       <p className="mt-2 line-clamp-2 text-[14px] leading-tight font-medium">{livro.titulo}</p>
       <p className="mt-0.5 truncate text-[12px] text-tinta-2">{livro.autores[0] ?? '—'}</p>
-      {!emprestimo && <Endereco caminho={ficha.caminho.slice(1)} compacto className="text-[12px] text-tinta-2" />}
+      {!emprestimo && <Endereco caminho={ficha.caminho} compacto className="text-[12px] text-tinta-2" />}
     </button>
   )
 }

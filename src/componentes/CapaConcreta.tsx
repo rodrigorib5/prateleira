@@ -18,6 +18,27 @@ function tamanhoPara(palavras: string[], max: number) {
   return Math.max(9, Math.min(max, (LARG - MARGEM * 2) / (maior * LETRA)))
 }
 
+/** Quebra um texto em até `max` linhas cabendo na largura, no tamanho dado. */
+function linhasPara(texto: string, tam: number, max: number) {
+  const cabe = Math.floor((LARG - MARGEM * 2) / (tam * LETRA))
+  const r: string[] = []
+  let atual = ''
+  for (const w of texto.split(' ')) {
+    const tenta = atual ? `${atual} ${w}` : w
+    if (tenta.length <= cabe) atual = tenta
+    else {
+      if (atual) r.push(atual)
+      atual = w.length > cabe ? w.slice(0, cabe - 1) + '…' : w
+    }
+  }
+  if (atual) r.push(atual)
+  if (r.length > max) {
+    const ult = r[max - 1]
+    return [...r.slice(0, max - 1), (ult.length >= cabe ? ult.slice(0, cabe - 1) : ult) + '…']
+  }
+  return r
+}
+
 function quebrar(titulo: string, maxPalavras = 6) {
   const p = titulo.toLowerCase().replace(/[:;,.]+$/, '').split(/\s+/).filter(Boolean)
   // palavra muito longa vira duas linhas, com hífen
@@ -45,7 +66,8 @@ export const CapaConcreta = memo(function CapaConcreta({ id, titulo, autor, clas
   const s = semente(id)
   const arranjo = s % 4
   const palavras = quebrar(titulo)
-  const autorCurto = (autor ?? '').toLowerCase().split(/\s+/).slice(-2).join(' ')
+  const nomeAutor = (autor ?? '').toLowerCase().trim()
+  const autorCurto = nomeAutor.length <= 22 ? nomeAutor : (nomeAutor.split(/\s+/).pop() ?? '')
   const escuro = arranjo === 1
   const fundo = escuro ? '#121212' : '#ffffff'
   const tinta = escuro ? '#f5f5f2' : '#121212'
@@ -54,25 +76,29 @@ export const CapaConcreta = memo(function CapaConcreta({ id, titulo, autor, clas
   if (arranjo === 2) {
     // grade: a primeira palavra montada letra a letra nas células; o resto embaixo
     const [primeira, ...resto] = palavras
-    const letras = [...primeira.replace(/-$/, '')].slice(0, 18)
+    const letras = [...primeira.replace(/-$/, '')].slice(0, 15)
+    // colunas equilibradas: "caderno" vira 4+3, não 6+1
+    const cols = Math.min(5, Math.ceil(letras.length / Math.ceil(letras.length / 5)))
+    const x0 = (LARG - cols * 20) / 2
     const linhas: React.ReactNode[] = []
     for (let x = 20; x < LARG; x += 20) linhas.push(<line key={`v${x}`} x1={x} y1={0} x2={x} y2={ALT} />)
     for (let y = 20; y < ALT; y += 20) linhas.push(<line key={`h${y}`} x1={0} y1={y} x2={LARG} y2={y} />)
+    const restoLinhas = resto.length ? linhasPara(resto.join(' '), 12, 2) : []
     corpo = (
       <>
         <g stroke="#121212" strokeOpacity={0.12} strokeWidth={0.5}>
           {linhas}
         </g>
         {letras.map((l, i) => (
-          <text key={i} x={10 + (i % 6) * 20} y={34 + Math.floor(i / 6) * 20} fontSize={19} fontWeight={600} textAnchor="middle" fill={tinta}>
+          <text key={i} x={x0 + 10 + (i % cols) * 20} y={34 + Math.floor(i / cols) * 20} fontSize={19} fontWeight={600} textAnchor="middle" fill={tinta}>
             {l}
           </text>
         ))}
-        {resto.length > 0 && (
-          <text x={MARGEM} y={ALT - 34} fontSize={tamanhoPara(resto, 13)} fontWeight={500} fill={tinta}>
-            {resto.join(' ').slice(0, 26)}
+        {restoLinhas.map((linha, i) => (
+          <text key={`r${i}`} x={MARGEM} y={ALT - 32 - (restoLinhas.length - 1 - i) * 14} fontSize={12} fontWeight={500} fill={tinta}>
+            {linha}
           </text>
-        )}
+        ))}
       </>
     )
   } else if (arranjo === 3) {
@@ -86,9 +112,11 @@ export const CapaConcreta = memo(function CapaConcreta({ id, titulo, autor, clas
             {forte}
           </text>
         ))}
-        <text x={MARGEM} y={ALT - 34} fontSize={tamanhoPara([palavras.join(' ').slice(0, 22)], 11)} fontWeight={500} fill={tinta}>
-          {palavras.join(' ').slice(0, 26)}
-        </text>
+        {linhasPara(palavras.join(' '), 11, 2).map((linha, i, todas) => (
+          <text key={`l${i}`} x={MARGEM} y={ALT - 32 - (todas.length - 1 - i) * 13} fontSize={11} fontWeight={500} fill={tinta}>
+            {linha}
+          </text>
+        ))}
       </>
     )
   } else {
@@ -105,12 +133,12 @@ export const CapaConcreta = memo(function CapaConcreta({ id, titulo, autor, clas
   }
 
   return (
-    <svg viewBox={`0 0 ${LARG} ${ALT}`} className={className} role="img" aria-label={`Capa de ${titulo}`} style={{ fontFamily: 'Jost, sans-serif' }}>
+    <svg viewBox={`0 0 ${LARG} ${ALT}`} className={className} role="img" aria-label={`Capa de ${titulo}`} textRendering="geometricPrecision" style={{ fontFamily: 'Jost, sans-serif' }}>
       <rect width={LARG} height={ALT} fill={fundo} />
       {corpo}
       <line x1={MARGEM} y1={ALT - 22} x2={LARG - MARGEM} y2={ALT - 22} stroke={tinta} strokeWidth={1} />
-      <text x={MARGEM} y={ALT - 10} fontSize={8.5} fontWeight={500} fill={tinta} opacity={0.75}>
-        {autorCurto.slice(0, 24)}
+      <text x={MARGEM} y={ALT - 10} fontSize={10} fontWeight={500} fill={tinta} opacity={0.8}>
+        {autorCurto.slice(0, 20)}
       </text>
     </svg>
   )
