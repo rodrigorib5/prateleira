@@ -1,4 +1,4 @@
-import { isbn13 } from './texto'
+import { isbn13, normalizar } from './texto'
 
 /** Dados encontrados para um livro, antes de virar registro no acervo. */
 export interface Achado {
@@ -11,6 +11,7 @@ export interface Achado {
   paginas: number | null
   altura_cm: number | null
   capa_url: string | null
+  sinopse: string | null
   fonte: 'brasilapi' | 'openlibrary'
 }
 
@@ -61,6 +62,7 @@ function deOL(doc: DocOL, isbn?: string): Achado {
     paginas: doc.number_of_pages_median ?? null,
     altura_cm: null,
     capa_url: capaOL(doc, i),
+    sinopse: null,
     fonte: 'openlibrary',
   }
 }
@@ -75,6 +77,7 @@ interface BrasilApi {
   page_count: number | null
   dimensions: { height?: number; unit?: string } | null
   cover_url: string | null
+  synopsis: string | null
 }
 
 /** Busca pelo ISBN: BrasilAPI (editoras brasileiras) e, se faltar, Open Library. */
@@ -98,6 +101,7 @@ export async function porIsbn(entrada: string): Promise<Achado | null> {
       paginas: br.page_count,
       altura_cm: altura && altura >= 5 && altura <= 80 ? altura : null,
       capa_url: br.cover_url?.startsWith('https://') ? br.cover_url : doc ? capaOL(doc, isbn) : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
+      sinopse: resumir(br.synopsis),
       fonte: 'brasilapi',
     }
   }
@@ -117,6 +121,102 @@ export async function porTexto(q: string): Promise<Achado[]> {
     `https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&fields=${OL_CAMPOS}&limit=12&lang=pt`,
   )
   return (r?.docs ?? []).filter((d) => d.title).map((d) => deOL(d))
+}
+
+// ---- Resumo e capa real ----
+
+/** Encurta para um resumo de poucas frases. */
+export function resumir(texto: string | null | undefined, max = 560): string | null {
+  const t = (texto ?? '').replace(/\s+/g, ' ').trim()
+  if (t.length < 40) return null
+  if (t.length <= max) return t
+  const frases = t.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [t]
+  let r = ''
+  for (const f of frases) {
+    if ((r + f).length > max) break
+    r += f
+  }
+  return (r || t.slice(0, max - 1) + '…').trim()
+}
+
+/** Normaliza para comparar títulos: sem acento, sem pontuação, espaços simples. */
+const chave = (t: string) => normalizar(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+const SOBRE_LIVRO = /livro|romance|obra|ensaio|novela|conto|poema|poesia|liter[aá]ri|fic[cç][aã]o|quadrinho|banda desenhada|biografia|mem[oó]rias/i
+
+/** Resumo na Wikipédia em português, só se o artigo for mesmo sobre este livro. */
+export async function resumoWikipedia(titulo: string, autor?: string): Promise<string | null> {
+  const principal = chave(titulo.split(/[:(]/)[0])
+  if (principal.length < 2) return null
+  const sobrenome = normalizar(autor ?? '').split(' ').pop() ?? ''
+  const busca = `${titulo.split(':')[0]} ${sobrenome} livro`.trim()
+  const r = await json<{ query?: { pages?: Record<string, { title: string; index: number; description?: string; extract?: string }> } }>(
+    'https://pt.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=4&prop=extracts|description&exintro=1&explaintext=1&exlimit=4&gsrsearch=' +
+      encodeURIComponent(busca),
+    6000,
+  )
+  const paginas = Object.values(r?.query?.pages ?? {}).sort((a, b) => a.index - b.index)
+  for (const p of paginas) {
+    const nome = chave(p.title.replace(/\(.*?\)/g, ''))
+    const mesmoTitulo = nome === principal || nome.startsWith(principal + ' ') || principal.startsWith(nome + ' ')
+    if (!mesmoTitulo || !p.extract) continue
+    const texto = normalizar(p.extract)
+    const ehLivro = SOBRE_LIVRO.test(p.description ?? '') || SOBRE_LIVRO.test(p.extract.slice(0, 200))
+    if (ehLivro && (!sobrenome || texto.includes(sobrenome) || normalizar(p.description ?? '').includes(sobrenome))) return resumir(p.extract)
+  }
+  return null
+}
+
+function isbn10(i13: string): string | null {
+  if (!i13.startsWith('978')) return null
+  const c = i13.slice(3, 12)
+  const s = [...c].reduce((t, d, k) => t + (10 - k) * Number(d), 0)
+  const r = (11 - (s % 11)) % 11
+  return c + (r === 10 ? 'X' : String(r))
+}
+
+/** Carrega a imagem e diz se é uma capa de verdade (não pixel vazio nem capa genérica). */
+function capaValida(url: string, ms = 5000): Promise<boolean> {
+  return new Promise((ok) => {
+    const img = new Image()
+    img.referrerPolicy = 'no-referrer'
+    const t = setTimeout(() => ok(false), ms)
+    img.onload = () => {
+      clearTimeout(t)
+      const w = img.naturalWidth, h = img.naturalHeight
+      // o Google devolve uma capa cinza genérica de 128×184 quando não tem a real
+      ok(w >= 60 && h >= 80 && !(url.includes('books.google') && w === 128 && h === 184))
+    }
+    img.onerror = () => {
+      clearTimeout(t)
+      ok(false)
+    }
+    img.src = url
+  })
+}
+
+/** A melhor capa real disponível: editora, Amazon (edição brasileira), Open Library e, por último, Google. */
+export async function capaReal(isbn: string | null, atual: string | null): Promise<string | null> {
+  const candidatas: string[] = []
+  if (atual && !atual.includes('openlibrary.org')) candidatas.push(atual)
+  const i10 = isbn ? isbn10(isbn) : null
+  if (i10) candidatas.push(`https://m.media-amazon.com/images/P/${i10}.01.L.jpg`)
+  if (isbn) candidatas.push(`https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`)
+  if (atual?.includes('openlibrary.org') && !candidatas.includes(atual)) candidatas.push(atual)
+  if (isbn) candidatas.push(`https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=1`)
+  // testa todas ao mesmo tempo e fica com a primeira da ordem de preferência que vale
+  const validas = await Promise.all(candidatas.map((u) => capaValida(u)))
+  return candidatas[validas.indexOf(true)] ?? null
+}
+
+/** Completa o que faltar: resumo e capa real. Nunca demora mais que ~6 s nem falha. */
+export async function completar<T extends { titulo: string; autores: string[]; isbn: string | null; capa_url: string | null; sinopse: string | null }>(d: T): Promise<T> {
+  const limite = <R,>(p: Promise<R>, padrao: R) => Promise.race([p.catch(() => padrao), new Promise<R>((r) => setTimeout(() => r(padrao), 6500))])
+  const [sinopse, capa] = await Promise.all([
+    d.sinopse ? d.sinopse : limite(resumoWikipedia(d.titulo, d.autores[0]), null),
+    limite(capaReal(d.isbn, d.capa_url), d.capa_url),
+  ])
+  return { ...d, sinopse: sinopse ?? d.sinopse, capa_url: capa ?? d.capa_url }
 }
 
 // ---- Código de barras ----

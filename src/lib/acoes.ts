@@ -1,4 +1,5 @@
-import { banco, gravarMeta } from './banco'
+import { banco, gravarMeta, lerMeta } from './banco'
+import { completar } from './busca-livro'
 import { salvar } from './sincronia'
 import { hojeISO, ordinal } from './texto'
 import type { Emprestimo, Leitura, Livro, Lugar, Slot, TipoLugar } from './tipos'
@@ -8,6 +9,26 @@ export const novoId = () => crypto.randomUUID()
 export async function salvarLivro(livro: Livro) {
   await salvar('livros', livro)
   if (livro.lugar_id) await gravarMeta('ultimo-lugar', livro.lugar_id)
+}
+
+/** Busca resumo e capa real para um livro que ainda não tem. Tenta uma vez por livro (por aparelho). */
+export async function completarLivro(livro: Livro) {
+  const semResumo = !livro.sinopse
+  const semCapaReal = !livro.capa_foto && (!livro.capa_url || livro.capa_url.includes('openlibrary.org'))
+  if ((!semResumo && !semCapaReal) || !navigator.onLine) return
+  const chave = `completado:${livro.id}`
+  if (await lerMeta(chave)) return
+  const novo = await completar({ ...livro, sinopse: livro.sinopse ?? null })
+  await gravarMeta(chave, true)
+  if (novo.sinopse === livro.sinopse && novo.capa_url === livro.capa_url) return
+  // relê: a outra pessoa (ou você) pode ter editado enquanto buscava
+  const atual = await banco.livros.get(livro.id)
+  if (!atual || atual.deleted) return
+  await salvar('livros', {
+    ...atual,
+    sinopse: atual.sinopse || novo.sinopse,
+    capa_url: atual.capa_url === livro.capa_url ? novo.capa_url : atual.capa_url,
+  })
 }
 
 export async function excluirLivro(livro: Livro) {

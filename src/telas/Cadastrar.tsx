@@ -7,7 +7,7 @@ import { FormLivro, type Rascunho } from '../componentes/FormLivro'
 import { Scanner } from '../componentes/Scanner'
 import { novoId, salvarLivro } from '../lib/acoes'
 import { lerMeta } from '../lib/banco'
-import { lerCapa, lerIsbn, porIsbn, porTexto, type Achado } from '../lib/busca-livro'
+import { completar, lerCapa, lerIsbn, porIsbn, porTexto, type Achado } from '../lib/busca-livro'
 import { caminhoDe, type Acervo, type Ficha } from '../lib/ganchos'
 import { comprimir } from '../lib/imagem'
 import { guardarFoto } from '../lib/sincronia'
@@ -30,7 +30,7 @@ type Etapa =
   | { tipo: 'repetido'; ficha: Ficha; dados: Rascunho; foto: Blob | null }
   | { tipo: 'nao-achou'; isbn: string }
 
-const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null }
+const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null, sinopse: null }
 const deAchado = (a: Achado): Rascunho => ({
   titulo: a.titulo,
   subtitulo: a.subtitulo,
@@ -41,6 +41,7 @@ const deAchado = (a: Achado): Rascunho => ({
   isbn: a.isbn,
   altura_cm: a.altura_cm,
   capa_url: a.capa_url,
+  sinopse: a.sinopse,
 })
 
 const MODOS: { id: ModoCadastro; rotulo: string; Icone: typeof Search }[] = [
@@ -78,9 +79,11 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
   }
 
   /** Achou os dados: confere repetido; em série salva direto, senão mostra para revisar. */
-  function encontrado(dados: Rascunho, foto: Blob | null) {
-    const rep = jaTemos(dados)
-    if (rep) return setEtapa({ tipo: 'repetido', ficha: rep, dados, foto })
+  async function encontrado(achado: Rascunho, foto: Blob | null) {
+    const rep = jaTemos(achado)
+    if (rep) return setEtapa({ tipo: 'repetido', ficha: rep, dados: achado, foto })
+    setEtapa({ tipo: 'buscando', texto: 'procurando a capa e um resumo…' })
+    const dados = await completar(achado)
     if (serie && modo === 'codigo') return void gravar(novoId(), dados, lugar, foto)
     setEtapa({ tipo: 'revisar', id: novoId(), dados, foto })
   }
@@ -98,7 +101,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
   async function porCodigo(isbn: string) {
     setEtapa({ tipo: 'buscando', texto: `buscando ${isbn}…` })
     const a = await porIsbn(isbn)
-    if (a) encontrado(deAchado(a), null)
+    if (a) void encontrado(deAchado(a), null)
     else setEtapa({ tipo: 'nao-achou', isbn })
   }
 
@@ -161,8 +164,8 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
             {etapa.tipo === 'procurar' && <DigitarIsbn onIsbn={(i) => void porCodigo(i)} />}
           </>
         )}
-        {modo === 'foto' && etapa.tipo === 'procurar' && <PelaFoto onAchado={(d, f) => encontrado(d, f)} />}
-        {modo === 'busca' && etapa.tipo === 'procurar' && <PelaBusca inicial={termoInicial} onAchado={(d) => encontrado(d, null)} onManual={(t) => setEtapa({ tipo: 'revisar', id: novoId(), dados: { ...vazio, titulo: t }, foto: null })} />}
+        {modo === 'foto' && etapa.tipo === 'procurar' && <PelaFoto onAchado={(d, f) => void encontrado(d, f)} />}
+        {modo === 'busca' && etapa.tipo === 'procurar' && <PelaBusca inicial={termoInicial} onAchado={(d) => void encontrado(d, null)} onManual={(t) => setEtapa({ tipo: 'revisar', id: novoId(), dados: { ...vazio, titulo: t }, foto: null })} />}
 
         {etapa.tipo === 'buscando' && (
           <p role="status" className="mt-4 flex items-center gap-2 text-[16px]">

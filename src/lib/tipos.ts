@@ -33,6 +33,7 @@ export interface Livro extends Carimbo {
   altura_cm: number | null
   capa_url: string | null
   capa_foto: boolean
+  sinopse: string | null
   lugar_id: string | null
   notas: string | null
 }

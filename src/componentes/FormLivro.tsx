@@ -8,7 +8,7 @@ import { CapaImagem } from './Capa'
 import { Endereco } from './Endereco'
 import { EscolherLugar } from './EscolherLugar'
 
-export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url'>
+export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
 
 interface Props {
   id: string
@@ -37,6 +37,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
     ano: inicial.ano ? String(inicial.ano) : '',
     paginas: inicial.paginas ? String(inicial.paginas) : '',
     isbn: inicial.isbn ?? '',
+    sinopse: inicial.sinopse ?? '',
   })
   const [lugar, setLugar] = useState(lugarId)
   // o lugar escolhido na barra "vai para" vale também para o livro aberto
@@ -55,7 +56,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
     return () => URL.revokeObjectURL(url)
   }, [foto])
 
-  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value })
+  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value })
 
   function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -80,6 +81,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
         isbn,
         altura_cm: inicial.altura_cm,
         capa_url: inicial.capa_url,
+        sinopse: d.sinopse.trim().slice(0, 2000) || null,
       },
       lugar,
       foto,
@@ -134,6 +136,20 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
           <Endereco caminho={caminhoDe(lugar, porId)} className="min-w-0 flex-1 text-[16px]" />
           <span className="text-[14px] font-medium underline underline-offset-4">mudar</span>
         </button>
+      </div>
+
+      <div>
+        <label htmlFor={`${u}-r`} className={rotulo}>
+          resumo
+        </label>
+        <textarea
+          id={`${u}-r`}
+          value={d.sinopse}
+          onChange={set('sinopse')}
+          rows={d.sinopse ? 5 : 2}
+          placeholder="não achamos um resumo; escreva um, se quiser"
+          className="w-full bg-folha px-3 py-2.5 text-[16px] leading-relaxed ring-1 ring-tinta/25 outline-none focus:ring-2 focus:ring-v1"
+        />
       </div>
 
       <details className="group">

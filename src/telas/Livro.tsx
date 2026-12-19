@@ -5,7 +5,7 @@ import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
 import { Folha } from '../componentes/Folha'
 import { FormLivro } from '../componentes/FormLivro'
-import { desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
+import { completarLivro, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
 import { dataCurta, haQuanto, linkCobranca } from '../lib/texto'
@@ -24,6 +24,12 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
   const [movendo, setMovendo] = useState(false)
   const [emprestando, setEmprestando] = useState(false)
   const fotoUrl = useFoto(ficha?.livro)
+  const [resumoAberto, setResumoAberto] = useState(false)
+  // livros cadastrados antes (ou sem resumo/capa): tenta completar uma vez ao abrir a ficha
+  useEffect(() => {
+    if (ficha) void completarLivro(ficha.livro)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
   if (!ficha)
     return (
@@ -85,6 +91,17 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
             </p>
           </div>
         </div>
+
+        {livro.sinopse && (
+          <section aria-label="Resumo" className="mt-5">
+            <p className={`text-[16px] leading-relaxed ${resumoAberto ? '' : 'line-clamp-4'}`}>{livro.sinopse}</p>
+            {livro.sinopse.length > 220 && (
+              <button type="button" onClick={() => setResumoAberto(!resumoAberto)} className="mt-1 h-9 text-[14px] font-medium underline underline-offset-4">
+                {resumoAberto ? 'menos' : 'ler o resumo todo'}
+              </button>
+            )}
+          </section>
+        )}
 
         {/* Onde está / com quem está */}
         <section aria-labelledby="t-onde" className="mt-7 border-t-2 border-tinta pt-1">
