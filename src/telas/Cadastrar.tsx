@@ -413,8 +413,8 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       setFase('buscando')
       const lista = await porTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       const mesmo = oMesmoLivro(lido, lista)
-      // da busca vêm isbn, ano, páginas; o que está impresso na capa (título, editora) vale mais
-      if (mesmo) return onAchado({ ...deAchado(mesmo), titulo: lido.titulo, subtitulo: lido.subtitulo ?? mesmo.subtitulo, editora: lido.editora ?? mesmo.editora }, pequena)
+      // a base de livros tem a grafia certa e o isbn; a capa completa o que faltar
+      if (mesmo) return onAchado({ ...deAchado(mesmo), subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
       return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, editora: lido.editora }, pequena)
     }
     // 3) sem IA (sem internet ou limite do dia): lê o texto grande da capa no próprio celular

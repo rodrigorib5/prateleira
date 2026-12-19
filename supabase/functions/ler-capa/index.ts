@@ -31,7 +31,7 @@ const ESQUEMA = {
 const INSTRUCAO =
   "Você identifica livros pela foto da capa. Leia o que está impresso: título, subtítulo, nomes de autoria " +
   "(sem 'tradução de', 'organização' ou prefácio) e a editora. Não invente: se algo não estiver legível, deixe vazio. " +
-  "Mantenha a grafia e o idioma da capa. Em caixa, marque só a capa do livro (sem mesa, mão ou fundo), " +
+  "Mantenha o idioma da capa, mas escreva com maiúsculas e minúsculas normais (não tudo em maiúsculas). Em caixa, marque só a capa do livro (sem mesa, mão ou fundo), " +
   "mesmo que o livro esteja deitado ou torto.";
 
 Deno.serve(async (req) => {
@@ -60,31 +60,48 @@ Deno.serve(async (req) => {
   const tipo = ["image/webp", "image/jpeg", "image/png"].includes(corpo.tipo ?? "") ? corpo.tipo! : "image/jpeg";
   if (!corpo.imagem || corpo.imagem.length > 1_500_000) return resposta({ erro: "imagem" }, 400);
 
-  const modelo = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 25_000);
+  // Modelo principal e reservas: em pico de demanda (503) ou cota (429) de um, tenta o próximo
+  // (os "lite" respondem em ~1,5 s; o flash completo pode levar dezenas de segundos em pico)
+  const modelos: [string, string][] = [
+    [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite", "minimal"],
+    ["gemini-3.1-flash-lite", "minimal"],
+    ["gemini-3.8-flash", "low"],
+  ];
+  const pedido = (pensar: string) => JSON.stringify({
+    systemInstruction: { parts: [{ text: INSTRUCAO }] },
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType: tipo, data: corpo.imagem } }, { text: "Que livro é este?" }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseJsonSchema: ESQUEMA,
+      thinkingConfig: { thinkingLevel: pensar },
+      maxOutputTokens: 1024,
+    },
+    store: false,
+  });
+  const inicio = Date.now();
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-      method: "POST",
-      signal: ctl.signal,
-      headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: INSTRUCAO }] },
-        contents: [{ role: "user", parts: [{ inlineData: { mimeType: tipo, data: corpo.imagem } }, { text: "Que livro é este?" }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseJsonSchema: ESQUEMA,
-          thinkingConfig: { thinkingLevel: "low" },
-          maxOutputTokens: 1024,
-        },
-        store: false,
-      }),
-    });
-    if (r.status === 429) return resposta({ erro: "cota" }, 429);
-    if (!r.ok) {
-      console.error("gemini", r.status, (await r.text()).slice(0, 300));
-      return resposta({ erro: "ia" }, 502);
+    let r: Response | null = null;
+    for (const [modelo, pensar] of modelos) {
+      if (Date.now() - inicio > 40_000) break;
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 15_000);
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+          method: "POST",
+          signal: ctl.signal,
+          headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
+          body: pedido(pensar),
+        });
+      } catch {
+        r = null;
+      } finally {
+        clearTimeout(t);
+      }
+      if (r?.ok) break;
+      if (r) console.error("gemini", modelo, r.status, (await r.text()).slice(0, 200));
+      if (r && ![429, 500, 503, 504].includes(r.status)) break;
     }
+    if (!r?.ok) return resposta({ erro: r?.status === 429 ? "cota" : "ia" }, r?.status === 429 ? 429 : 502);
     const j = await r.json();
     const texto = j?.candidates?.[0]?.content?.parts?.find((p: { text?: string }) => p.text)?.text ?? "";
     const d = JSON.parse(texto);
@@ -102,7 +119,5 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error("ler-capa", String(e).slice(0, 200));
     return resposta({ erro: "ia" }, 502);
-  } finally {
-    clearTimeout(t);
   }
 });
