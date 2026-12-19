@@ -260,6 +260,8 @@ export interface LidoPelaIA {
   editora: string | null
   isbn: string | null
   caixa: number[] | null
+  /** sinopse impressa na contracapa ou orelha, quando a foto mostra uma */
+  sinopse: string | null
 }
 
 async function base64(b: Blob): Promise<string> {
@@ -279,7 +281,9 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
     const { data, error } = await supabase.functions.invoke('ler-capa', { body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg' } })
     if (error || !data) return null
     if (!data.achou) return 'nao-e-livro'
-    return { titulo: data.titulo, subtitulo: data.subtitulo, autores: data.autores ?? [], editora: data.editora, isbn: isbn13(data.isbn ?? ''), caixa: data.caixa ?? null }
+    return {
+      // título pode vir vazio quando a foto é só da contracapa
+ titulo: data.titulo, subtitulo: data.subtitulo, autores: data.autores ?? [], editora: data.editora, isbn: isbn13(data.isbn ?? ''), caixa: data.caixa ?? null, sinopse: resumir(data.texto_apresentacao) }
   } catch {
     return null
   }

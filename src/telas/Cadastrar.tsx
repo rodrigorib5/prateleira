@@ -384,8 +384,17 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       bmp.close()
       if (isbn) {
         const a = await porIsbn(isbn)
-        // foto com código de barras é a contracapa: não vira capa; a capa real vem da internet
-        if (a) return onAchado(deAchado(a), null)
+        // foto com código de barras é a contracapa: não vira capa; a capa real vem da internet.
+        // Mas a contracapa costuma trazer a sinopse impressa: a IA lê quando as bases não têm resumo.
+        if (a) {
+          const dados = deAchado(a)
+          if (!dados.sinopse) {
+            setFase('ia')
+            const verso = await lerCapaComIA(pequena)
+            if (verso && verso !== 'nao-e-livro' && verso.sinopse) dados.sinopse = verso.sinopse
+          }
+          return onAchado(dados, null)
+        }
       }
     } catch {
       /* segue para o texto */
@@ -398,7 +407,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       setLista([])
       return setFase('pronto')
     }
-    if (lido) {
+    if (lido && lido.titulo) {
       // a IA marcou onde está a capa: recorta, para o fundo (mesa, mão) não entrar na foto do exemplar
       const recorte = lido.caixa ? await recortarCapa(f, lido.caixa).catch(() => null) : null
       if (recorte) {
@@ -408,14 +417,14 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       setTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       if (lido.isbn) {
         const a = await porIsbn(lido.isbn)
-        if (a) return onAchado(deAchado(a), pequena)
+        if (a) return onAchado({ ...deAchado(a), sinopse: a.sinopse ?? lido.sinopse }, pequena)
       }
       setFase('buscando')
       const lista = await porTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       const mesmo = oMesmoLivro(lido, lista)
       // a base de livros tem a grafia certa e o isbn; a capa completa o que faltar
-      if (mesmo) return onAchado({ ...deAchado(mesmo), subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
-      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, editora: lido.editora }, pequena)
+      if (mesmo) return onAchado({ ...deAchado(mesmo), sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
+      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, editora: lido.editora, sinopse: lido.sinopse }, pequena)
     }
     // 3) sem IA (sem internet ou limite do dia): lê o texto grande da capa no próprio celular
     setFase('lendo')

@@ -19,6 +19,11 @@ const ESQUEMA = {
     autores: { type: "array", items: { type: "string" } },
     editora: { type: "string" },
     isbn: { type: "string", description: "só se estiver legível na foto; senão vazio" },
+    texto_apresentacao: {
+      type: "string",
+      description:
+        "se a foto mostra contracapa ou orelha com o texto de apresentação do livro (sinopse), transcreva esse texto fielmente; senão vazio",
+    },
     caixa: {
       type: "array",
       items: { type: "integer" },
@@ -32,7 +37,8 @@ const INSTRUCAO =
   "Você identifica livros pela foto da capa. Leia o que está impresso: título, subtítulo, nomes de autoria " +
   "(sem 'tradução de', 'organização' ou prefácio) e a editora. Não invente: se algo não estiver legível, deixe vazio. " +
   "Mantenha o idioma da capa, mas escreva com maiúsculas e minúsculas normais (não tudo em maiúsculas). Em caixa, marque só a capa do livro (sem mesa, mão ou fundo), " +
-  "mesmo que o livro esteja deitado ou torto.";
+  "mesmo que o livro esteja deitado ou torto. Se a foto for da contracapa ou da orelha, transcreva em texto_apresentacao " +
+  "a sinopse impressa, palavra por palavra, sem resumir, sem comentar e sem incluir preço, código de barras, ficha técnica ou frases de crítica.";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -73,7 +79,7 @@ Deno.serve(async (req) => {
       responseMimeType: "application/json",
       responseJsonSchema: ESQUEMA,
       thinkingConfig: { thinkingLevel: pensar },
-      maxOutputTokens: 1024,
+      maxOutputTokens: 2048,
     },
     store: false,
   });
@@ -104,7 +110,8 @@ Deno.serve(async (req) => {
     const j = await r.json();
     const texto = j?.candidates?.[0]?.content?.parts?.find((p: { text?: string }) => p.text)?.text ?? "";
     const d = JSON.parse(texto);
-    if (!d?.eh_livro || !String(d.titulo ?? "").trim()) return resposta({ achou: false });
+    const apresentacao = typeof d?.texto_apresentacao === "string" ? d.texto_apresentacao.trim().slice(0, 3000) : "";
+    if (!d?.eh_livro || (!String(d.titulo ?? "").trim() && !apresentacao)) return resposta({ achou: false });
     const limpa = (s: unknown, n = 300) => (typeof s === "string" ? s.trim().slice(0, n) : "") || null;
     return resposta({
       achou: true,
@@ -113,6 +120,7 @@ Deno.serve(async (req) => {
       autores: Array.isArray(d.autores) ? d.autores.map((a: unknown) => limpa(a, 120)).filter(Boolean).slice(0, 6) : [],
       editora: limpa(d.editora, 120),
       isbn: limpa(d.isbn, 20),
+      texto_apresentacao: apresentacao || null,
       caixa: Array.isArray(d.caixa) && d.caixa.length === 4 && d.caixa.every((n: unknown) => Number.isFinite(n)) ? d.caixa.map((n: number) => Math.max(0, Math.min(1000, Math.round(n)))) : null,
     });
   } catch (e) {

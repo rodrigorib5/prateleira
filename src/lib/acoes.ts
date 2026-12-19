@@ -1,6 +1,6 @@
 import { banco, gravarMeta, lerMeta } from './banco'
-import { completar } from './busca-livro'
-import { salvar } from './sincronia'
+import { completar, lerCapaComIA } from './busca-livro'
+import { fotoDoLivro, salvar } from './sincronia'
 import { hojeISO, ordinal } from './texto'
 import type { Emprestimo, Leitura, Livro, Lugar, Slot, TipoLugar } from './tipos'
 
@@ -16,9 +16,15 @@ export async function completarLivro(livro: Livro) {
   const semResumo = !livro.sinopse
   const semCapaReal = !livro.capa_foto && (!livro.capa_url || livro.capa_url.includes('openlibrary.org'))
   if ((!semResumo && !semCapaReal) || !navigator.onLine) return
-  const chave = `completado:${livro.id}`
+  const chave = `completado2:${livro.id}`
   if (await lerMeta(chave)) return
   const novo = await completar({ ...livro, sinopse: livro.sinopse ?? null })
+  // sem resumo nas bases: se a foto guardada for da contracapa, a sinopse impressa nela serve
+  if (!novo.sinopse && livro.capa_foto) {
+    const foto = await fotoDoLivro(livro.id).catch(() => null)
+    const lido = foto ? await lerCapaComIA(foto) : null
+    if (lido && lido !== 'nao-e-livro' && lido.sinopse) novo.sinopse = lido.sinopse
+  }
   await gravarMeta(chave, true)
   if (novo.sinopse === livro.sinopse && novo.capa_url === livro.capa_url) return
   // relê: a outra pessoa (ou você) pode ter editado enquanto buscava
