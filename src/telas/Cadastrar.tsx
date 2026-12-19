@@ -9,7 +9,7 @@ import { novoId, salvarLivro } from '../lib/acoes'
 import { lerMeta } from '../lib/banco'
 import { completar, lerCapa, lerCapaComIA, lerIsbn, oMesmoLivro, porIsbn, porTexto, type Achado } from '../lib/busca-livro'
 import { caminhoDe, type Acervo, type Ficha } from '../lib/ganchos'
-import { comprimir } from '../lib/imagem'
+import { comprimir, recortarCapa } from '../lib/imagem'
 import { guardarFoto } from '../lib/sincronia'
 import { isbn13, normalizar } from '../lib/texto'
 import type { Livro } from '../lib/tipos'
@@ -356,7 +356,7 @@ function PelaBusca({ inicial, onAchado, onManual }: { inicial?: string; onAchado
   )
 }
 
-function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void }) {
+function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => void }) {
   const arquivo = useRef<HTMLInputElement>(null)
   const [foto, setFoto] = useState<Blob | null>(null)
   const [url, setUrl] = useState<string | null>(null)
@@ -373,7 +373,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
   }, [foto])
 
   async function processar(f: File) {
-    const pequena = await comprimir(f)
+    let pequena = await comprimir(f)
     setFoto(pequena)
     setLista([])
     // 1) se a foto pegou o código de barras, é o caminho mais certo
@@ -384,7 +384,8 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
       bmp.close()
       if (isbn) {
         const a = await porIsbn(isbn)
-        if (a) return onAchado(deAchado(a), pequena)
+        // foto com código de barras é a contracapa: não vira capa; a capa real vem da internet
+        if (a) return onAchado(deAchado(a), null)
       }
     } catch {
       /* segue para o texto */
@@ -398,6 +399,12 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
       return setFase('pronto')
     }
     if (lido) {
+      // a IA marcou onde está a capa: recorta, para o fundo (mesa, mão) não entrar na foto do exemplar
+      const recorte = lido.caixa ? await recortarCapa(f, lido.caixa).catch(() => null) : null
+      if (recorte) {
+        pequena = recorte
+        setFoto(recorte)
+      }
       setTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       if (lido.isbn) {
         const a = await porIsbn(lido.isbn)

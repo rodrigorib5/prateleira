@@ -5,7 +5,7 @@ import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
 import { Folha } from '../componentes/Folha'
 import { FormLivro } from '../componentes/FormLivro'
-import { completarLivro, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
+import { completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
 import { dataCurta, haQuanto, linkCobranca } from '../lib/texto'
@@ -75,7 +75,18 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
 
       <main className="mx-auto max-w-[640px] px-4 pt-5 pb-16">
         <div className="flex gap-4">
-          <Capa livro={livro} className={`w-[38%] shrink-0 ${emprestimo ? 'opacity-50' : ''}`} />
+          <div className="w-[38%] shrink-0">
+            <Capa livro={livro} className={emprestimo ? 'opacity-50' : ''} />
+            {livro.capa_foto && livro.capa_url && (
+              <button
+                type="button"
+                onClick={() => void usarCapaDaEditora(livro)}
+                className="mt-1 h-10 w-full text-[13px] font-medium underline underline-offset-4"
+              >
+                usar a capa da editora
+              </button>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-[26px] leading-[1.05] font-semibold tracking-[-0.015em] [overflow-wrap:anywhere]">{livro.titulo}</h1>
             {livro.subtitulo && <p className="mt-1 text-[16px] leading-snug text-tinta-2">{livro.subtitulo}</p>}

@@ -19,6 +19,11 @@ const ESQUEMA = {
     autores: { type: "array", items: { type: "string" } },
     editora: { type: "string" },
     isbn: { type: "string", description: "só se estiver legível na foto; senão vazio" },
+    caixa: {
+      type: "array",
+      items: { type: "integer" },
+      description: "caixa da capa do livro na foto: [ymin, xmin, ymax, xmax], de 0 a 1000",
+    },
   },
   required: ["eh_livro", "titulo", "autores"],
 };
@@ -26,7 +31,8 @@ const ESQUEMA = {
 const INSTRUCAO =
   "Você identifica livros pela foto da capa. Leia o que está impresso: título, subtítulo, nomes de autoria " +
   "(sem 'tradução de', 'organização' ou prefácio) e a editora. Não invente: se algo não estiver legível, deixe vazio. " +
-  "Mantenha a grafia e o idioma da capa.";
+  "Mantenha a grafia e o idioma da capa. Em caixa, marque só a capa do livro (sem mesa, mão ou fundo), " +
+  "mesmo que o livro esteja deitado ou torto.";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -91,6 +97,7 @@ Deno.serve(async (req) => {
       autores: Array.isArray(d.autores) ? d.autores.map((a: unknown) => limpa(a, 120)).filter(Boolean).slice(0, 6) : [],
       editora: limpa(d.editora, 120),
       isbn: limpa(d.isbn, 20),
+      caixa: Array.isArray(d.caixa) && d.caixa.length === 4 && d.caixa.every((n: unknown) => Number.isFinite(n)) ? d.caixa.map((n: number) => Math.max(0, Math.min(1000, Math.round(n)))) : null,
     });
   } catch (e) {
     console.error("ler-capa", String(e).slice(0, 200));

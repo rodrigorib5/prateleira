@@ -31,6 +31,12 @@ export async function completarLivro(livro: Livro) {
   })
 }
 
+/** Troca a foto de vocês pela capa da editora (ex.: a foto era da contracapa). */
+export async function usarCapaDaEditora(livro: Livro) {
+  await banco.fotos.delete(livro.id)
+  await salvar('livros', { ...livro, capa_foto: false })
+}
+
 export async function excluirLivro(livro: Livro) {
   await salvar('livros', { ...livro, deleted: true })
   await banco.fotos.delete(livro.id)

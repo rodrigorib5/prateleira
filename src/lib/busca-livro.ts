@@ -259,6 +259,7 @@ export interface LidoPelaIA {
   autores: string[]
   editora: string | null
   isbn: string | null
+  caixa: number[] | null
 }
 
 async function base64(b: Blob): Promise<string> {
@@ -278,7 +279,7 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
     const { data, error } = await supabase.functions.invoke('ler-capa', { body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg' } })
     if (error || !data) return null
     if (!data.achou) return 'nao-e-livro'
-    return { titulo: data.titulo, subtitulo: data.subtitulo, autores: data.autores ?? [], editora: data.editora, isbn: isbn13(data.isbn ?? '') }
+    return { titulo: data.titulo, subtitulo: data.subtitulo, autores: data.autores ?? [], editora: data.editora, isbn: isbn13(data.isbn ?? ''), caixa: data.caixa ?? null }
   } catch {
     return null
   }

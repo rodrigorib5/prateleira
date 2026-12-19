@@ -16,7 +16,7 @@ interface ImagemProps {
  * Nada de retângulo vazio nem ícone de imagem quebrada.
  */
 export function CapaImagem({ id, titulo, autor, url, className = '' }: ImagemProps) {
-  const [estado, setEstado] = useState<{ url: string; ok: boolean } | null>(null)
+  const [estado, setEstado] = useState<{ url: string; ok: boolean; deitada?: boolean } | null>(null)
   const pronta = !!url && estado?.url === url && estado.ok
   const falhou = !!url && estado?.url === url && !estado.ok
   return (
@@ -30,9 +30,13 @@ export function CapaImagem({ id, titulo, autor, url, className = '' }: ImagemPro
           decoding="async"
           referrerPolicy="no-referrer"
           // Open Library às vezes devolve uma imagem de 1px quando não tem capa
-          onLoad={(e) => setEstado({ url, ok: e.currentTarget.naturalWidth >= 10 })}
+          onLoad={(e) => {
+            const { naturalWidth: w, naturalHeight: h } = e.currentTarget
+            // livros deitados (álbuns, infantis grandes): mostra a capa inteira, sem cortar as laterais
+            setEstado({ url, ok: w >= 10, deitada: w > h * 0.95 })
+          }}
           onError={() => setEstado({ url, ok: false })}
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${pronta ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 h-full w-full transition-opacity duration-300 ${estado?.deitada ? 'object-contain' : 'object-cover'} ${pronta ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
     </div>

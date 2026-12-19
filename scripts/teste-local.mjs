@@ -104,6 +104,7 @@ await R.p.getByRole('tab', { name: 'foto' }).click()
 }
 await R.p.getByLabel('título', { exact: true }).waitFor({ timeout: 30000 })
 confere((await R.p.getByLabel('título', { exact: true }).inputValue()).startsWith('Sapiens'), 'foto com código de barras achou "Sapiens"')
+confere(await R.p.locator('form img[alt^="Capa de"]').first().getAttribute('src').then((s) => !s?.startsWith('blob:')), 'foto da contracapa não vira capa')
 confere(/wikip|humanidade|homo|harari/i.test(await R.p.getByLabel('resumo').inputValue()), 'Sapiens ganhou resumo da Wikipédia')
 await R.p.getByRole('button', { name: 'salvar no acervo' }).click()
 await R.p.getByText('salvo:').first().waitFor()
