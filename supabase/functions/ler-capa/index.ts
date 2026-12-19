@@ -1,0 +1,101 @@
+// Lê a foto da capa com o Gemini e devolve título, autoria, editora e ISBN (se aparecer).
+// POST /functions/v1/ler-capa  { imagem: <base64>, tipo: "image/webp" }   (JWT do usuário)
+// A chave fica só aqui (segredo GEMINI_API_KEY); o app nunca a vê.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+const resposta = (corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const ESQUEMA = {
+  type: "object",
+  properties: {
+    eh_livro: { type: "boolean", description: "true se a foto mostra a capa (ou lombada/contracapa) de um livro" },
+    titulo: { type: "string", description: "título como impresso, sem subtítulo" },
+    subtitulo: { type: "string" },
+    autores: { type: "array", items: { type: "string" } },
+    editora: { type: "string" },
+    isbn: { type: "string", description: "só se estiver legível na foto; senão vazio" },
+  },
+  required: ["eh_livro", "titulo", "autores"],
+};
+
+const INSTRUCAO =
+  "Você identifica livros pela foto da capa. Leia o que está impresso: título, subtítulo, nomes de autoria " +
+  "(sem 'tradução de', 'organização' ou prefácio) e a editora. Não invente: se algo não estiver legível, deixe vazio. " +
+  "Mantenha a grafia e o idioma da capa.";
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return resposta({ erro: "metodo" }, 405);
+
+  const chave = Deno.env.get("GEMINI_API_KEY");
+  if (!chave) return resposta({ erro: "sem_chave" }, 503);
+
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return resposta({ erro: "login" }, 401);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: auth } },
+    auth: { persistSession: false },
+  });
+  const { data: pode, error } = await db.rpc("usar_ia", { p_limite: Number(Deno.env.get("IA_LIMITE_DIA") ?? 40) });
+  if (error) return resposta({ erro: "login" }, 401);
+  if (!pode) return resposta({ erro: "limite" }, 429);
+
+  let corpo: { imagem?: string; tipo?: string };
+  try {
+    corpo = await req.json();
+  } catch {
+    return resposta({ erro: "corpo" }, 400);
+  }
+  const tipo = ["image/webp", "image/jpeg", "image/png"].includes(corpo.tipo ?? "") ? corpo.tipo! : "image/jpeg";
+  if (!corpo.imagem || corpo.imagem.length > 1_500_000) return resposta({ erro: "imagem" }, 400);
+
+  const modelo = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 25_000);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+      method: "POST",
+      signal: ctl.signal,
+      headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: INSTRUCAO }] },
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType: tipo, data: corpo.imagem } }, { text: "Que livro é este?" }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: ESQUEMA,
+          thinkingConfig: { thinkingLevel: "low" },
+          maxOutputTokens: 1024,
+        },
+        store: false,
+      }),
+    });
+    if (r.status === 429) return resposta({ erro: "cota" }, 429);
+    if (!r.ok) {
+      console.error("gemini", r.status, (await r.text()).slice(0, 300));
+      return resposta({ erro: "ia" }, 502);
+    }
+    const j = await r.json();
+    const texto = j?.candidates?.[0]?.content?.parts?.find((p: { text?: string }) => p.text)?.text ?? "";
+    const d = JSON.parse(texto);
+    if (!d?.eh_livro || !String(d.titulo ?? "").trim()) return resposta({ achou: false });
+    const limpa = (s: unknown, n = 300) => (typeof s === "string" ? s.trim().slice(0, n) : "") || null;
+    return resposta({
+      achou: true,
+      titulo: limpa(d.titulo),
+      subtitulo: limpa(d.subtitulo),
+      autores: Array.isArray(d.autores) ? d.autores.map((a: unknown) => limpa(a, 120)).filter(Boolean).slice(0, 6) : [],
+      editora: limpa(d.editora, 120),
+      isbn: limpa(d.isbn, 20),
+    });
+  } catch (e) {
+    console.error("ler-capa", String(e).slice(0, 200));
+    return resposta({ erro: "ia" }, 502);
+  } finally {
+    clearTimeout(t);
+  }
+});

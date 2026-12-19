@@ -7,7 +7,7 @@ import { FormLivro, type Rascunho } from '../componentes/FormLivro'
 import { Scanner } from '../componentes/Scanner'
 import { novoId, salvarLivro } from '../lib/acoes'
 import { lerMeta } from '../lib/banco'
-import { completar, lerCapa, lerIsbn, porIsbn, porTexto, type Achado } from '../lib/busca-livro'
+import { completar, lerCapa, lerCapaComIA, lerIsbn, oMesmoLivro, porIsbn, porTexto, type Achado } from '../lib/busca-livro'
 import { caminhoDe, type Acervo, type Ficha } from '../lib/ganchos'
 import { comprimir } from '../lib/imagem'
 import { guardarFoto } from '../lib/sincronia'
@@ -360,7 +360,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
   const arquivo = useRef<HTMLInputElement>(null)
   const [foto, setFoto] = useState<Blob | null>(null)
   const [url, setUrl] = useState<string | null>(null)
-  const [fase, setFase] = useState<'parado' | 'codigo' | 'lendo' | 'buscando' | 'pronto'>('parado')
+  const [fase, setFase] = useState<'parado' | 'codigo' | 'ia' | 'lendo' | 'buscando' | 'pronto'>('parado')
   const [progresso, setProgresso] = useState(0)
   const [texto, setTexto] = useState('')
   const [lista, setLista] = useState<Achado[]>([])
@@ -389,7 +389,28 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
     } catch {
       /* segue para o texto */
     }
-    // 2) lê o texto grande da capa e busca
+    // 2) a IA olha a capa e diz que livro é; os dados completos vêm das bases de livros
+    setFase('ia')
+    const lido = await lerCapaComIA(pequena)
+    if (lido === 'nao-e-livro') {
+      setTexto('')
+      setLista([])
+      return setFase('pronto')
+    }
+    if (lido) {
+      setTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
+      if (lido.isbn) {
+        const a = await porIsbn(lido.isbn)
+        if (a) return onAchado(deAchado(a), pequena)
+      }
+      setFase('buscando')
+      const lista = await porTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
+      const mesmo = oMesmoLivro(lido, lista)
+      // da busca vêm isbn, ano, páginas; o que está impresso na capa (título, editora) vale mais
+      if (mesmo) return onAchado({ ...deAchado(mesmo), titulo: lido.titulo, subtitulo: lido.subtitulo ?? mesmo.subtitulo, editora: lido.editora ?? mesmo.editora }, pequena)
+      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, editora: lido.editora }, pequena)
+    }
+    // 3) sem IA (sem internet ou limite do dia): lê o texto grande da capa no próprio celular
     setFase('lendo')
     setProgresso(0)
     try {
@@ -438,6 +459,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob) => void })
               <p role="status" className="flex items-center gap-2 text-[16px]">
                 <Loader2 size={20} className="animate-spin" aria-hidden="true" />
                 {fase === 'codigo' && 'procurando código de barras…'}
+                {fase === 'ia' && 'olhando a capa…'}
                 {fase === 'lendo' && `lendo a capa… ${Math.round(progresso * 100)}%`}
                 {fase === 'buscando' && 'buscando o livro…'}
               </p>

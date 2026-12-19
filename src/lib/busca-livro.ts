@@ -1,3 +1,4 @@
+import { supabase } from './supabase'
 import { isbn13, normalizar } from './texto'
 
 /** Dados encontrados para um livro, antes de virar registro no acervo. */
@@ -248,6 +249,53 @@ export async function lerIsbn(fonte: ImageBitmapSource): Promise<string | null> 
     if (i) return i
   }
   return null
+}
+
+// ---- Capa lida pela IA (Gemini, pela função ler-capa) ----
+
+export interface LidoPelaIA {
+  titulo: string
+  subtitulo: string | null
+  autores: string[]
+  editora: string | null
+  isbn: string | null
+}
+
+async function base64(b: Blob): Promise<string> {
+  const bytes = new Uint8Array(await b.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+/**
+ * Pergunta ao Gemini que livro é este. Devolve null se não deu (sem internet, sem chave, limite do dia):
+ * aí o app segue com a leitura no próprio celular.
+ */
+export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livro' | null> {
+  if (!navigator.onLine) return null
+  try {
+    const { data, error } = await supabase.functions.invoke('ler-capa', { body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg' } })
+    if (error || !data) return null
+    if (!data.achou) return 'nao-e-livro'
+    return { titulo: data.titulo, subtitulo: data.subtitulo, autores: data.autores ?? [], editora: data.editora, isbn: isbn13(data.isbn ?? '') }
+  } catch {
+    return null
+  }
+}
+
+/** Entre os resultados da busca, o que é mesmo este livro (título igual e, se houver, mesmo autor). */
+export function oMesmoLivro(lido: LidoPelaIA, lista: Achado[]): Achado | null {
+  const t = chave(lido.titulo)
+  const sobrenome = chave(lido.autores[0] ?? '').split(' ').pop() ?? ''
+  return (
+    lista.find((a) => {
+      const ta = chave(a.titulo.split(':')[0])
+      const mesmoTitulo = ta === t || ta.startsWith(t + ' ') || t.startsWith(ta + ' ')
+      const mesmoAutor = !sobrenome || a.autores.some((x) => chave(x).includes(sobrenome))
+      return mesmoTitulo && mesmoAutor
+    }) ?? null
+  )
 }
 
 // ---- Texto da capa (OCR, roda no aparelho) ----

@@ -476,6 +476,13 @@
     // },
   },
 
+  "functions": {
+    "ler-capa": {
+      // O JWT do usuário é conferido dentro da função (via usar_ia)
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 55327,
