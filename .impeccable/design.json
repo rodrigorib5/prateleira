@@ -1,0 +1,490 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T18:05:52+00:00",
+  "title": "Design System: Prateleira",
+  "extensions": {
+    "colorMeta": {
+      "papel": {
+        "role": "neutral",
+        "displayName": "Papel frio",
+        "canonical": "#f5f5f2",
+        "cssVar": "--papel",
+        "dark": "#1a1a18",
+        "tonalRamp": [
+          "#292923",
+          "#4b4b3a",
+          "#6b6b52",
+          "#8a8a6a",
+          "#a6a68c",
+          "#c1c1ae",
+          "#dcdcd1",
+          "#f3f3f1"
+        ]
+      },
+      "folha": {
+        "role": "neutral",
+        "displayName": "Folha",
+        "canonical": "#ffffff",
+        "cssVar": "--folha",
+        "dark": "#242422",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "tinta": {
+        "role": "primary",
+        "displayName": "Tinta",
+        "canonical": "#121212",
+        "cssVar": "--tinta",
+        "dark": "#f2f2ee",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta segunda",
+        "canonical": "#57574f",
+        "cssVar": "--tinta-2",
+        "dark": "#a9a9a1",
+        "tonalRamp": [
+          "#272725",
+          "#45453f",
+          "#63635a",
+          "#808075",
+          "#9e9e94",
+          "#bbbbb4",
+          "#d8d8d4",
+          "#f3f3f2"
+        ]
+      },
+      "filete": {
+        "role": "neutral",
+        "displayName": "Filete",
+        "canonical": "#d6d6d0",
+        "cssVar": "--filete",
+        "dark": "#3a3a37",
+        "tonalRamp": [
+          "#282825",
+          "#47473e",
+          "#656558",
+          "#838372",
+          "#a0a092",
+          "#bcbcb3",
+          "#d9d9d3",
+          "#f3f3f2"
+        ]
+      },
+      "bloco": {
+        "role": "primary",
+        "displayName": "Bloco preto",
+        "canonical": "#121212",
+        "cssVar": "--bloco",
+        "dark": "#000000",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "bloco-tinta": {
+        "role": "neutral",
+        "displayName": "Tinta do bloco",
+        "canonical": "#f5f5f2",
+        "cssVar": "--bloco-tinta",
+        "dark": "#f2f2ee",
+        "tonalRamp": [
+          "#292923",
+          "#4b4b3a",
+          "#6b6b52",
+          "#8a8a6a",
+          "#a6a68c",
+          "#c1c1ae",
+          "#dcdcd1",
+          "#f3f3f1"
+        ]
+      },
+      "bloco-2": {
+        "role": "neutral",
+        "displayName": "Bloco segundo",
+        "canonical": "#2a2a28",
+        "cssVar": "--bloco-2",
+        "dark": "#232322",
+        "tonalRamp": [
+          "#272726",
+          "#444441",
+          "#61615c",
+          "#7d7d77",
+          "#9b9b97",
+          "#b9b9b6",
+          "#d7d7d5",
+          "#f2f2f2"
+        ]
+      },
+      "v1-cobalto": {
+        "role": "secondary",
+        "displayName": "Cobalto, pessoa 1",
+        "canonical": "#2347d6",
+        "cssVar": "--v1",
+        "dark": "#7d97ff",
+        "tonalRamp": [
+          "#161c37",
+          "#132672",
+          "#1b36a2",
+          "#2246d2",
+          "#506de2",
+          "#8499eb",
+          "#b9c5f4",
+          "#edeff8"
+        ]
+      },
+      "v2-verde": {
+        "role": "secondary",
+        "displayName": "Verde, pessoa 2",
+        "canonical": "#0b8048",
+        "cssVar": "--v2",
+        "dark": "#3ccf86",
+        "tonalRamp": [
+          "#133a27",
+          "#0a7a45",
+          "#0fae62",
+          "#13e17f",
+          "#43ef9d",
+          "#7cf4ba",
+          "#b4f9d8",
+          "#ecf9f3"
+        ]
+      },
+      "fora": {
+        "role": "tertiary",
+        "displayName": "Laranja fora de casa",
+        "canonical": "#f2622a",
+        "cssVar": "--fora",
+        "dark": "#ff7a45",
+        "tonalRamp": [
+          "#3b1d12",
+          "#7d2808",
+          "#b23a0b",
+          "#e74b0e",
+          "#f3713f",
+          "#f79c78",
+          "#fac6b2",
+          "#f9efeb"
+        ]
+      },
+      "fora-tinta": {
+        "role": "tertiary",
+        "displayName": "Laranja legível",
+        "canonical": "#b23d0c",
+        "cssVar": "--fora-tinta",
+        "dark": "#ff9466",
+        "tonalRamp": [
+          "#3a1e12",
+          "#7c2b08",
+          "#b13d0c",
+          "#e54f0f",
+          "#f27440",
+          "#f69e79",
+          "#fac8b3",
+          "#f9f0ec"
+        ]
+      },
+      "erro": {
+        "role": "error",
+        "displayName": "Erro",
+        "canonical": "#b3261e",
+        "cssVar": "--erro",
+        "dark": "#ff8a80",
+        "tonalRamp": [
+          "#371816",
+          "#721813",
+          "#a2221b",
+          "#d22d23",
+          "#e25850",
+          "#eb8a85",
+          "#f3bcb9",
+          "#f8eded"
+        ]
+      },
+      "foco": {
+        "role": "focus",
+        "displayName": "Foco",
+        "canonical": "#2347d6",
+        "cssVar": "--foco",
+        "dark": "#7d97ff",
+        "tonalRamp": [
+          "#161c37",
+          "#132672",
+          "#1b36a2",
+          "#2246d2",
+          "#506de2",
+          "#8499eb",
+          "#b9c5f4",
+          "#edeff8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Estados vazios empilhados em três linhas; 56px só na marca da entrada."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Nome da aba no bloco preto, título do livro, cômodo, pessoa com o livro."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Títulos de seção sobre filete de 2px; folha em 19px."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texto corrido; números tabulares."
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Botões e campos de ação."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Rótulos de campo de formulário, em tinta-2."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Autor, endereço compacto e contagens."
+      }
+    },
+    "darkMode": {
+      "media": "prefers-color-scheme: dark",
+      "note": "Mesmos papéis, valores próprios; papel levantado para #1a1a18 para o bloco #000000 ler como faixa.",
+      "colors": {
+        "papel": "#1a1a18",
+        "folha": "#242422",
+        "tinta": "#f2f2ee",
+        "tinta-2": "#a9a9a1",
+        "filete": "#3a3a37",
+        "bloco": "#000000",
+        "bloco-tinta": "#f2f2ee",
+        "bloco-2": "#232322",
+        "v1-cobalto": "#7d97ff",
+        "v2-verde": "#3ccf86",
+        "fora": "#ff7a45",
+        "fora-tinta": "#ff9466",
+        "erro": "#ff8a80",
+        "foco": "#7d97ff"
+      }
+    },
+    "fontSource": {
+      "family": "Jost",
+      "weights": "100 900",
+      "files": [
+        "/prateleira/fonts/jost-latin.woff2",
+        "/prateleira/fonts/jost-latin-ext.woff2"
+      ],
+      "display": "swap"
+    },
+    "shadows": [
+      {
+        "name": "flutuante",
+        "value": "0 6px 16px rgb(0 0 0 / 0.25)",
+        "purpose": "Só o botão + da barra inferior e o aviso de salvo do cadastro em série."
+      }
+    ],
+    "focus": [
+      {
+        "name": "foco",
+        "value": "2.5px solid var(--foco); outline-offset 2px",
+        "purpose": "Todo elemento focável; campos usam anel de 2px cobalto."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-saida",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Curva única de entrada e saída."
+      },
+      {
+        "name": "tela-por-cima",
+        "value": "280ms ease-saida, translate 24px→0 + fade",
+        "purpose": "Ficha e cadastro entram pela direita."
+      },
+      {
+        "name": "folha",
+        "value": "300ms ease-saida, translate 100%→0",
+        "purpose": "Folha inferior (dialog) sobe; fundo esmaece."
+      },
+      {
+        "name": "aviso-salvo",
+        "value": "2.4s ease-saida",
+        "purpose": "Livro salvo cai na prateleira no modo em série."
+      },
+      {
+        "name": "capa-imagem",
+        "value": "opacity 300ms",
+        "purpose": "Foto aparece sobre a capa concreta só depois de carregar."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "durations 1ms",
+        "purpose": "prefers-reduced-motion corta toda animação."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da tela: bloco tinta, reto, minúsculo.",
+      "html": "<button class=\"ds-btn\">emprestar</button>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-btn{font-family:Jost,ui-sans-serif,system-ui,sans-serif;height:56px;padding:0 16px;border:0;border-radius:0;background:var(--tinta);color:var(--papel);font-size:17px;font-weight:600;cursor:pointer}.ds-btn:hover{background:#2a2a28}.ds-btn:active{transform:scale(.98)}.ds-btn:focus-visible{outline:2.5px solid var(--foco);outline-offset:2px}.ds-btn:disabled{opacity:.4}"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ação alternativa: contorno de 1px tinta.",
+      "html": "<button class=\"ds-btn2\">mudar de lugar</button>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-btn2{font-family:Jost,ui-sans-serif,system-ui,sans-serif;height:56px;padding:0 16px;border:0;border-radius:0;background:transparent;color:var(--tinta);box-shadow:inset 0 0 0 1px var(--tinta);font-size:17px;font-weight:500;cursor:pointer}.ds-btn2:hover{background:var(--folha)}.ds-btn2:active{background:var(--filete)}.ds-btn2:focus-visible{outline:2.5px solid var(--foco);outline-offset:2px}"
+    },
+    {
+      "name": "Filtro",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Filtros do acervo; o ativo vira bloco tinta.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-on\" aria-pressed=\"true\">todos</button><button class=\"ds-chip\" aria-pressed=\"false\">emprestados</button><button class=\"ds-chip\" aria-pressed=\"false\">lendo</button></div>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-chips{display:flex;gap:6px;background:var(--papel);padding:10px 16px}.ds-chip{font-family:Jost,ui-sans-serif,system-ui,sans-serif;height:36px;padding:0 12px;border:0;border-radius:0;background:transparent;color:var(--tinta);box-shadow:inset 0 0 0 1px rgb(18 18 18/.2);font-size:15px;cursor:pointer}.ds-chip:hover{box-shadow:inset 0 0 0 1px var(--tinta)}.ds-chip:focus-visible{outline:2.5px solid var(--foco);outline-offset:2px}.ds-chip.ds-on{background:var(--tinta);color:var(--papel);font-weight:500;box-shadow:none}"
+    },
+    {
+      "name": "Campo",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Campo de formulário com rótulo de 13px acima.",
+      "html": "<label class=\"ds-lbl\">título<input class=\"ds-in\" value=\"Dom Casmurro\"></label>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-lbl{font-family:Jost,ui-sans-serif,system-ui,sans-serif;display:block;font-size:13px;font-weight:600;color:var(--tinta-2);background:var(--papel);padding:12px}.ds-in{font-family:Jost,ui-sans-serif,system-ui,sans-serif;display:block;margin-top:4px;box-sizing:border-box;width:100%;height:48px;padding:0 12px;border:0;border-radius:0;background:var(--folha);color:var(--tinta);font-size:17px;font-weight:400;box-shadow:0 0 0 1px rgb(18 18 18/.25);outline:none;caret-color:var(--v1)}.ds-in:hover{box-shadow:0 0 0 1px rgb(18 18 18/.5)}.ds-in:focus-visible,.ds-in:focus{box-shadow:0 0 0 2px var(--v1)}"
+    },
+    {
+      "name": "Cabeçalho em bloco",
+      "kind": "nav",
+      "refersTo": "header-band",
+      "description": "Faixa preta de abertura com busca e contagem.",
+      "html": "<header class=\"ds-hd\"><div class=\"ds-hd-top\"><h1>prateleira</h1><span>em dia</span></div><input class=\"ds-search\" placeholder=\"título, autor, isbn ou com quem\"><p>4 livros · <b>1 emprestado</b></p></header>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-hd{font-family:Jost,ui-sans-serif,system-ui,sans-serif;background:var(--bloco);color:var(--bloco-tinta);padding:12px 16px 16px}.ds-hd-top{display:flex;justify-content:space-between;align-items:center;height:48px}.ds-hd h1{margin:0;font-size:26px;line-height:1;font-weight:600;letter-spacing:-.02em}.ds-hd span{font-size:13px;opacity:.8}.ds-search{font-family:Jost,ui-sans-serif,system-ui,sans-serif;box-sizing:border-box;width:100%;margin-top:8px;height:56px;padding:0 16px;border:0;border-radius:0;background:var(--papel);color:var(--tinta);font-size:18px;outline:none}.ds-search:focus-visible,.ds-search:focus{box-shadow:0 0 0 2px var(--v1)}.ds-hd p{margin:12px 0 0;font-size:14px;opacity:.8}.ds-hd b{color:var(--fora);font-weight:600}"
+    },
+    {
+      "name": "Barra inferior",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "Quatro abas e o + central em bloco preto.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-tab ds-act\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\"><path d=\"m16 6 4 14M12 6v14M8 8v12M4 4v16\"/></svg>acervo</button><button class=\"ds-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><path d=\"M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z\"/></svg>casa</button><span class=\"ds-mid\"><button class=\"ds-plus\" aria-label=\"Cadastrar livro\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\"><path d=\"M5 12h14M12 5v14\"/></svg></button></span><button class=\"ds-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><path d=\"M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4\"/></svg>emprestados<i class=\"ds-badge\">1</i></button><button class=\"ds-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9\"/></svg>nós</button></nav>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-nav{font-family:Jost,ui-sans-serif,system-ui,sans-serif;display:flex;height:64px;margin-top:28px;background:var(--papel);border-top:1px solid rgb(18 18 18/.9)}.ds-tab{font-family:Jost,ui-sans-serif,system-ui,sans-serif;position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--tinta-2);font-size:12px;font-weight:500;cursor:pointer}.ds-tab:hover{color:var(--tinta)}.ds-tab:focus-visible{outline:2.5px solid var(--foco);outline-offset:-2px}.ds-act{color:var(--tinta)}.ds-act:before{content:'';position:absolute;top:0;width:32px;height:3px;background:var(--tinta)}.ds-mid{flex:1;display:flex;justify-content:center;align-items:center}.ds-plus{margin-top:-20px;width:56px;height:56px;display:grid;place-items:center;border:0;border-radius:0;background:var(--tinta);color:var(--papel);box-shadow:0 6px 16px rgb(0 0 0/.25);cursor:pointer}.ds-plus:active{transform:scale(.95)}.ds-plus:focus-visible{outline:2.5px solid var(--foco);outline-offset:2px}.ds-badge{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;padding:0 4px;background:var(--fora);color:#121212;font-style:normal;font-size:11px;line-height:18px;font-weight:600}"
+    },
+    {
+      "name": "Capa concreta",
+      "kind": "card",
+      "refersTo": "book-cover",
+      "description": "Capa gerada (arranjo pilha) com item do acervo e endereço em escada compacto.",
+      "html": "<button class=\"ds-item\"><svg class=\"ds-cover\" viewBox=\"0 0 120 180\" role=\"img\" aria-label=\"Capa de Dom Casmurro\"><rect width=\"120\" height=\"180\" fill=\"#fff\"/><text x=\"10\" y=\"32\" font-size=\"28\" font-weight=\"700\" fill=\"#121212\">dom</text><text x=\"10\" y=\"59\" font-size=\"28\" font-weight=\"500\" fill=\"#121212\">casmurro</text><line x1=\"10\" y1=\"158\" x2=\"110\" y2=\"158\" stroke=\"#121212\"/><text x=\"10\" y=\"170\" font-size=\"10\" font-weight=\"500\" fill=\"#121212\" opacity=\".8\">machado de assis</text></svg><span class=\"ds-t\">Dom Casmurro</span><span class=\"ds-a\">Machado de Assis</span><span class=\"ds-a\">sala › estante 1</span><span class=\"ds-s\">1ª prateleira</span></button>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-item{font-family:Jost,ui-sans-serif,system-ui,sans-serif;display:block;width:140px;padding:0;border:0;background:var(--papel);color:var(--tinta);text-align:left;cursor:pointer}.ds-cover{display:block;width:100%;font-family:Jost,sans-serif;text-rendering:geometricPrecision;box-shadow:0 0 0 1px rgb(18 18 18/.15);transition:transform .2s}.ds-item:active .ds-cover{transform:scale(.97)}.ds-item:hover .ds-t{text-decoration:underline}.ds-item:focus-visible{outline:2.5px solid var(--foco);outline-offset:2px}.ds-t{display:block;margin-top:8px;font-size:14px;line-height:1.25;font-weight:500}.ds-a{display:block;font-size:12px;color:var(--tinta-2)}.ds-s{display:block;font-size:12px;font-weight:600;color:var(--tinta-2)}"
+    },
+    {
+      "name": "Bloco de empréstimo",
+      "kind": "custom",
+      "refersTo": "loan-block",
+      "description": "Na ficha do livro, o lugar vira bloco laranja com quem está.",
+      "html": "<section class=\"ds-loan\"><p class=\"ds-who\">com bia</p><p>desde 3 de nov · 46 dias</p><div class=\"ds-row\"><button class=\"ds-dev\">voltou</button><button class=\"ds-cob\">cobrar</button></div></section>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-loan{font-family:Jost,ui-sans-serif,system-ui,sans-serif;background:var(--fora);color:#121212;padding:16px}.ds-loan p{margin:8px 0 0;font-size:15px}.ds-loan .ds-who{margin:0;font-size:28px;line-height:1;font-weight:600}.ds-row{display:flex;gap:8px;margin-top:16px}.ds-dev,.ds-cob{font-family:Jost,ui-sans-serif,system-ui,sans-serif;flex:1;height:48px;border:0;border-radius:0;font-size:16px;font-weight:600;cursor:pointer}.ds-dev{background:#121212;color:#f5f5f2}.ds-cob{background:transparent;color:#121212;box-shadow:inset 0 0 0 2px #121212}.ds-dev:hover{background:#2a2a28}.ds-cob:hover{background:rgb(18 18 18/.08)}.ds-dev:focus-visible,.ds-cob:focus-visible{outline:2.5px solid #121212;outline-offset:2px}.ds-dev:active,.ds-cob:active{transform:scale(.98)}"
+    },
+    {
+      "name": "Prateleira com lombadas",
+      "kind": "custom",
+      "refersTo": "book-cover",
+      "description": "Casa: lombadas proporcionais e a vaga tracejada do emprestado.",
+      "html": "<div class=\"ds-shelf\"><button class=\"ds-gap\" style=\"height:92px;width:30px\"><span>com bia</span></button><button class=\"ds-sp ds-dk\" style=\"height:96px;width:22px\"><span>caderno de…</span></button><button class=\"ds-sp\" style=\"height:88px;width:24px\"><span>dom casmurro</span></button></div>",
+      "css": ":root{--papel:#f5f5f2;--folha:#fff;--tinta:#121212;--tinta-2:#57574f;--filete:#d6d6d0;--bloco:#121212;--bloco-tinta:#f5f5f2;--v1:#2347d6;--v2:#0b8048;--fora:#f2622a;--fora-tinta:#b23d0c;--foco:#2347d6}.ds-shelf{font-family:Jost,ui-sans-serif,system-ui,sans-serif;display:flex;align-items:flex-end;gap:3px;min-height:72px;padding:8px 8px 0;background:var(--folha);border-bottom:3px solid var(--tinta)}.ds-sp,.ds-gap{position:relative;padding:0;border:0;border-radius:0;cursor:pointer}.ds-sp{background:var(--folha);color:var(--tinta);box-shadow:inset 0 0 0 1px rgb(18 18 18/.25)}.ds-dk{background:var(--tinta);color:var(--papel)}.ds-gap{background:transparent;border:2px dashed var(--fora);color:var(--fora-tinta)}.ds-sp span,.ds-gap span{position:absolute;inset:6px 0;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);overflow:hidden;white-space:nowrap;font-size:12px;font-weight:500;line-height:1}.ds-gap span{font-size:11px;font-weight:600}.ds-sp:hover,.ds-sp:active{transform:translateY(-4px)}.ds-sp:focus-visible,.ds-gap:focus-visible{outline:2.5px solid var(--foco);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Poesia Concreta da Estante",
+    "overview": "O acervo da casa é composto como um poema concreto brasileiro (Noigandres, poetamenos): tipo, grade e cor fazem todo o trabalho. Papel branco frio, tinta preta, uma única família tipográfica em poucos tamanhos fixos, títulos em minúsculas, números tabulares. Não há ornamento: a hierarquia vem de tamanho, peso e filete. Cada tela abre com um bloco preto de cabeçalho e assenta o resto sobre papel, separado por filetes grossos de 2px.\n\nCor é voz, não decoração. Cobalto é a pessoa 1, verde é a pessoa 2, laranja é \"fora de casa\". Estado é forma antes de ser cor: o livro emprestado vira uma vaga tracejada na prateleira, o empréstimo devolvido fica riscado (nada some, cancela), o que ainda não foi enviado leva um quadradinho tracejado. Todo livro carrega a mesma mobília fixa: capa, título, autor, endereço em escada, estado.\n\nA categoria é recusada de propósito: nada de estante de madeira, couro, papel envelhecido, creme ou serifa de biblioteca antiga, e nada de feed de rede social de leitura.",
+    "keyCharacteristics": [
+      "Papel frio (#f5f5f2, nunca creme) com tinta quase preta; bloco preto de cabeçalho em toda aba.",
+      "Uma família só, Jost, em minúsculas; hierarquia por tamanho e peso.",
+      "Cantos retos em tudo; filetes de 1px (divisão) e 2px (seção).",
+      "Capa concreta gerada para todo livro sem foto, sempre por baixo da imagem real.",
+      "Endereço em escada (cômodo › estante › prateleira) como resposta fixa a \"onde está?\"."
+    ],
+    "rules": [
+      {
+        "name": "The Voice Rule",
+        "body": "Cor só aparece como voz de uma pessoa (cobalto, verde) ou como estado \"fora\" (laranja). Se uma cor não responde \"de quem?\" ou \"está fora?\", ela não entra.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cold Paper Rule",
+        "body": "O fundo é branco frio. Creme, bege ou qualquer tom quente de papel é proibido: é a estética de biblioteca antiga que o produto recusa.",
+        "section": "colors"
+      },
+      {
+        "name": "The Lowercase Rule",
+        "body": "Títulos, nomes de lugar, nomes de pessoa e rótulos de interface vão em minúsculas. Exceção: o título do livro e o nome do autor como cadastrados, que mantêm a grafia original.",
+        "section": "typography"
+      },
+      {
+        "name": "The Fixed Sizes Rule",
+        "body": "Uma face, poucos tamanhos fixos em px (12, 13, 14, 15, 16, 17, 19, 22, 26, 28, 34, 40). Hierarquia por tamanho e peso, nunca por cor ou caixa-alta.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Paper Rule",
+        "body": "Cartões, capas, folhas e campos não têm sombra. Se algo precisa se destacar, ganha filete ou bloco preto.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** abrir toda aba com o bloco preto (#121212, #000000 no escuro) e o nome da aba em minúsculas a 26px.",
+      "**Do** usar cobalto (#2347d6) e verde (#0b8048) só para a pessoa 1 e a pessoa 2, e laranja (#f2622a) só para emprestado.",
+      "**Do** expressar estado por forma além de cor: tracejado para vaga e pendente, riscado para devolvido.",
+      "**Do** mostrar o endereço em escada em toda ficha e item de lista; o último degrau (prateleira) nunca é cortado.",
+      "**Do** deixar a capa concreta por baixo de toda imagem de capa até a imagem carregar de verdade.",
+      "**Do** abrir seções com filete de 2px em tinta e título de 22px semibold.",
+      "**Do** compor estados vazios como poema: display de 34–40px em linhas empilhadas, última palavra em 300.",
+      "**Do** manter cantos retos (0px) em botões, campos, chips, folhas e checkboxes."
+    ],
+    "donts": [
+      "**Don't** usar fundo creme, bege, madeira, couro, papel envelhecido ou serifa de biblioteca.",
+      "**Don't** usar cor decorativa, gradiente ou ilustração; nenhuma cor fora das vozes e do estado.",
+      "**Don't** pôr rótulo pequeno em caixa-alta ou espaçado acima de títulos (eyebrow/kicker); a hierarquia é tamanho e peso.",
+      "**Don't** usar sombra em cartões, capas, campos ou folhas; a sombra `0 6px 16px rgb(0 0 0 / 0.25)` é só do \"+\" e do aviso de salvo.",
+      "**Don't** arredondar cantos nem usar pílulas.",
+      "**Don't** apagar histórico de empréstimo; ele fica riscado.",
+      "**Don't** mostrar retângulo vazio ou ícone de imagem quebrada no lugar de uma capa.",
+      "**Don't** adicionar uma segunda família tipográfica."
+    ]
+  }
+}

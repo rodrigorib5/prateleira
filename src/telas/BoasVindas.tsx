@@ -6,8 +6,8 @@ import { supabase } from '../lib/supabase'
 
 const campo =
   'h-14 w-full border-0 bg-bloco-2 px-4 text-[17px] text-bloco-tinta placeholder:text-bloco-tinta/80 focus:outline-2 focus:outline-bloco-tinta'
-const botao = 'h-14 w-full bg-bloco-tinta text-[17px] font-bold text-bloco transition-opacity disabled:opacity-50'
-const secundario = 'h-14 w-full border-2 border-bloco-tinta/40 text-[17px] font-bold text-bloco-tinta'
+const botao = 'h-14 w-full bg-bloco-tinta text-[17px] font-semibold text-bloco transition-opacity disabled:opacity-50'
+const secundario = 'h-14 w-full border-2 border-bloco-tinta/40 text-[17px] font-semibold text-bloco-tinta'
 
 const ERROS: Record<string, string> = {
   invalid_code: 'Esse código não existe. Confira com a outra pessoa.',
@@ -54,7 +54,7 @@ export function BoasVindas({ onPronto }: { onPronto: () => void }) {
     <div className="pt-seguro pb-seguro flex min-h-dvh flex-col bg-bloco px-6 text-bloco-tinta">
       <div className="flex flex-1 flex-col justify-center py-10">
         <Marca tamanho={48} />
-        <h1 className="mt-6 text-[32px] leading-tight font-semibold">Quase lá</h1>
+        <h1 className="mt-6 text-[32px] leading-tight font-semibold">quase lá</h1>
         <p className="mt-2 text-[17px] opacity-85">Como você quer aparecer para a outra pessoa?</p>
         <label htmlFor="nome" className="sr-only">
           Seu nome

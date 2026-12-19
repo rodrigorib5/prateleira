@@ -83,7 +83,7 @@ export function Nos({ acervo, pessoas, email }: Props) {
 
   const pessoa = (slot: Slot, n: string, eu: boolean) => (
     <div className="flex items-center gap-3 py-3">
-      <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center text-[20px] font-semibold text-white ${slot === 1 ? 'bg-v1' : 'bg-v2'}`}>
+      <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center text-[20px] font-semibold text-papel ${slot === 1 ? 'bg-v1' : 'bg-v2'}`}>
         {n.slice(0, 1).toLowerCase()}
       </span>
       <div className="min-w-0 flex-1">

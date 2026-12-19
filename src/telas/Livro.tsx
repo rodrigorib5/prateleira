@@ -238,7 +238,7 @@ function BlocoLeitura({ livroId, slot, nome, minha, leitura }: { livroId: string
               type="button"
               aria-pressed={ativo}
               onClick={() => void salvarLeitura(livroId, slot, { status: ativo ? null : s.id })}
-              className={`h-11 text-[15px] font-medium ${ativo ? `${fundo} text-white` : 'ring-1 ring-tinta/25 ring-inset'}`}
+              className={`h-11 text-[15px] font-medium ${ativo ? `${fundo} text-papel` : 'ring-1 ring-tinta/25 ring-inset'}`}
             >
               {s.rotulo}
             </button>

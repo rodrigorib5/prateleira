@@ -5,7 +5,7 @@ import { ENDERECO_APP, provedoresLigados, supabase } from '../lib/supabase'
 
 const campo =
   'h-14 w-full border-0 bg-bloco-2 px-4 text-[17px] text-bloco-tinta placeholder:text-bloco-tinta/80 focus:outline-2 focus:outline-bloco-tinta'
-const botao = 'h-14 w-full bg-bloco-tinta text-[17px] font-bold text-bloco transition-opacity disabled:opacity-50'
+const botao = 'h-14 w-full bg-bloco-tinta text-[17px] font-semibold text-bloco transition-opacity disabled:opacity-50'
 
 export function Entrar() {
   const [email, setEmail] = useState('')
