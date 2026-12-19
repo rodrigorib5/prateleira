@@ -1,0 +1,228 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Jost";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/prateleira/fonts/jost-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Jost";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/prateleira/fonts/jost-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Poesia concreta: papel branco frio, tinta preta, cor só como voz (pessoa 1, pessoa 2) e estado (emprestado). */
+:root {
+  --papel: #f5f5f2;
+  --folha: #ffffff;
+  --tinta: #121212;
+  --tinta-2: #57574f;
+  --filete: #d6d6d0;
+  --bloco: #121212; /* faixa preta da busca e da barra */
+  --bloco-tinta: #f5f5f2;
+  --bloco-2: #2a2a28;
+  --v1: #2347d6; /* cobalto */
+  --v2: #0b8048; /* verde */
+  --fora: #f2622a; /* emprestado: fora de casa */
+  --fora-tinta: #b23d0c;
+  --v1-suave: #e3e9fb;
+  --v2-suave: #ddf1e6;
+  --fora-suave: #fde6dc;
+  --erro: #b3261e;
+  --foco: #2347d6;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --papel: #121212;
+    --folha: #1c1c1b;
+    --tinta: #f2f2ee;
+    --tinta-2: #a9a9a1;
+    --filete: #333331;
+    --bloco: #000000;
+    --bloco-tinta: #f2f2ee;
+    --bloco-2: #232322;
+    --v1: #7d97ff;
+    --v2: #3ccf86;
+    --fora: #ff7a45;
+    --fora-tinta: #ff9466;
+    --v1-suave: #1b2340;
+    --v2-suave: #13301f;
+    --fora-suave: #3a1e12;
+    --erro: #ff8a80;
+    --foco: #7d97ff;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Jost", ui-sans-serif, system-ui, sans-serif;
+  --color-papel: var(--papel);
+  --color-folha: var(--folha);
+  --color-tinta: var(--tinta);
+  --color-tinta-2: var(--tinta-2);
+  --color-filete: var(--filete);
+  --color-bloco: var(--bloco);
+  --color-bloco-tinta: var(--bloco-tinta);
+  --color-bloco-2: var(--bloco-2);
+  --color-v1: var(--v1);
+  --color-v2: var(--v2);
+  --color-fora: var(--fora);
+  --color-fora-tinta: var(--fora-tinta);
+  --color-v1-suave: var(--v1-suave);
+  --color-v2-suave: var(--v2-suave);
+  --color-fora-suave: var(--fora-suave);
+  --color-erro: var(--erro);
+  --ease-saida: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html {
+  background: var(--papel);
+  color: var(--tinta);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.4;
+  overscroll-behavior-y: none;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--v1) 30%, transparent);
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--foco);
+  outline-offset: 2px;
+}
+
+button,
+[role="button"],
+label {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px; /* evita zoom no iOS */
+  caret-color: var(--v1);
+  border-radius: 0;
+}
+
+.pb-seguro {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pt-seguro {
+  padding-top: max(env(safe-area-inset-top), 12px);
+}
+
+/* Rolagem horizontal sem barra (filtros) */
+.sem-barra {
+  scrollbar-width: none;
+}
+.sem-barra::-webkit-scrollbar {
+  display: none;
+}
+
+/* Telas que entram por cima (livro, cadastro): deslizam da direita */
+.tela-por-cima {
+  animation: entrar-tela 280ms var(--ease-saida);
+}
+@keyframes entrar-tela {
+  from {
+    translate: 24px 0;
+    opacity: 0;
+  }
+}
+
+/* Folha inferior (dialog) */
+dialog.folha {
+  margin: auto 0 0;
+  max-width: 100%;
+  width: 100%;
+  max-height: 92dvh;
+  padding: 0;
+  border: 0;
+  border-top: 2px solid var(--tinta);
+  background: var(--papel);
+  color: var(--tinta);
+  translate: 0 0;
+  transition:
+    translate 300ms var(--ease-saida),
+    overlay 300ms allow-discrete,
+    display 300ms allow-discrete;
+}
+dialog.folha:not([open]) {
+  translate: 0 100%;
+}
+@starting-style {
+  dialog.folha[open] {
+    translate: 0 100%;
+  }
+}
+dialog.folha::backdrop {
+  background: rgb(18 18 18 / 0.5);
+  opacity: 1;
+  transition:
+    opacity 300ms var(--ease-saida),
+    overlay 300ms allow-discrete,
+    display 300ms allow-discrete;
+}
+dialog.folha:not([open])::backdrop {
+  opacity: 0;
+}
+@starting-style {
+  dialog.folha[open]::backdrop {
+    opacity: 0;
+  }
+}
+@media (min-width: 640px) {
+  dialog.folha {
+    margin: auto;
+    max-width: 480px;
+    border: 2px solid var(--tinta);
+  }
+}
+
+/* Salvo! O livro "cai" na prateleira (modo em série) */
+.aviso-salvo {
+  animation: aviso 2.4s var(--ease-saida) forwards;
+}
+@keyframes aviso {
+  0% {
+    translate: 0 12px;
+    opacity: 0;
+  }
+  10%,
+  80% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}

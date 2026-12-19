@@ -1,0 +1,224 @@
+import { Camera, ScanBarcode, Search, X } from 'lucide-react'
+import { useDeferredValue, useMemo, useState } from 'react'
+import { Capa } from '../componentes/Capa'
+import { Endereco } from '../componentes/Endereco'
+import { SinalSincronia } from '../componentes/SinalSincronia'
+import type { Acervo as Dados, Ficha, Pessoas } from '../lib/ganchos'
+import { isbn13, normalizar, plural } from '../lib/texto'
+import type { Lugar } from '../lib/tipos'
+
+export type ModoCadastro = 'codigo' | 'foto' | 'busca' | 'manual'
+
+type Filtro = 'todos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | `comodo:${string}`
+
+interface Props {
+  acervo: Dados
+  pessoas: Pessoas
+  busca: string
+  setBusca: (s: string) => void
+  onAbrir: (id: string) => void
+  onCadastrar: (modo: ModoCadastro, termo?: string) => void
+}
+
+function texto(f: Ficha) {
+  const l = f.livro
+  return normalizar([l.titulo, l.subtitulo, l.autores.join(' '), l.editora, l.isbn, f.emprestimo?.pessoa].filter(Boolean).join(' '))
+}
+
+export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar }: Props) {
+  const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [ordem, setOrdem] = useState<'recentes' | 'az'>('recentes')
+  const termo = useDeferredValue(busca)
+
+  const indice = useMemo(() => new Map(acervo.fichas.map((f) => [f.livro.id, texto(f)])), [acervo.fichas])
+  const comodos = acervo.lugares.filter((l) => l.tipo === 'comodo').sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome))
+
+  const lista = useMemo(() => {
+    const partes = normalizar(termo).split(/\s+/).filter(Boolean)
+    const isbn = isbn13(termo)
+    let r = acervo.fichas.filter((f) => {
+      if (isbn) return f.livro.isbn === isbn
+      const t = indice.get(f.livro.id) ?? ''
+      return partes.every((p) => t.includes(p))
+    })
+    r = r.filter((f) => {
+      if (filtro === 'todos') return true
+      if (filtro === 'emprestados') return !!f.emprestimo
+      if (filtro === 'sem-lugar') return !f.caminho.length
+      if (filtro.startsWith('comodo:')) return f.caminho[0]?.id === filtro.slice(7)
+      const st = filtro === 'lidos' ? 'lido' : filtro
+      return f.leituras.some((l) => l.status === st)
+    })
+    if (ordem === 'az') r = [...r].sort((a, b) => a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
+    return r
+  }, [acervo.fichas, indice, termo, filtro, ordem])
+
+  const total = acervo.fichas.length
+  const fora = acervo.fichas.filter((f) => f.emprestimo).length
+  const lendo = acervo.fichas.filter((f) => f.leituras.some((l) => l.status === 'lendo')).length
+  const buscando = termo.trim().length > 0
+
+  const filtros: { id: Filtro; rotulo: string }[] = [
+    { id: 'todos', rotulo: 'todos' },
+    { id: 'emprestados', rotulo: 'emprestados' },
+    { id: 'lendo', rotulo: 'lendo' },
+    { id: 'quero', rotulo: 'quero ler' },
+    { id: 'lidos', rotulo: 'lidos' },
+    ...comodos.map((c: Lugar) => ({ id: `comodo:${c.id}` as Filtro, rotulo: c.nome.toLowerCase() })),
+    { id: 'sem-lugar', rotulo: 'sem lugar' },
+  ]
+
+  return (
+    <>
+      <header className="pt-seguro bg-bloco px-4 pb-4 text-bloco-tinta">
+        <div className="flex h-12 items-center justify-between">
+          <h1 className="text-[26px] leading-none font-semibold tracking-[-0.02em]">prateleira</h1>
+          <SinalSincronia />
+        </div>
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="relative mt-2">
+          <Search size={22} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-tinta-2" />
+          <input
+            type="search"
+            enterKeyHint="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="título, autor, isbn ou com quem"
+            aria-label="Buscar no acervo"
+            className="h-14 w-full bg-papel pr-12 pl-12 text-[18px] text-tinta ring-1 ring-bloco-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {busca && (
+            <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center text-tinta-2">
+              <X size={20} />
+            </button>
+          )}
+        </form>
+        <p className="mt-3 text-[14px] text-bloco-tinta/80">
+          {plural(total, 'livro', 'livros')}
+          {fora > 0 && (
+            <>
+              {' · '}
+              <span className="font-semibold text-fora">{plural(fora, 'emprestado', 'emprestados')}</span>
+            </>
+          )}
+          {lendo > 0 && ` · ${lendo} lendo`}
+        </p>
+      </header>
+
+      {total > 0 && (
+        <div className="sticky top-0 z-10 border-b border-filete bg-papel">
+          <div className="sem-barra flex gap-1.5 overflow-x-auto px-4 py-2.5" role="toolbar" aria-label="Filtrar">
+            {filtros.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filtro === f.id}
+                onClick={() => setFiltro(f.id)}
+                className={`h-9 shrink-0 px-3 text-[15px] whitespace-nowrap transition-colors ${
+                  filtro === f.id ? 'bg-tinta font-medium text-papel' : 'text-tinta ring-1 ring-tinta/20 ring-inset'
+                }`}
+              >
+                {f.rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <main className="px-4 pt-4 pb-8">
+        {total === 0 ? (
+          <Vazio onCadastrar={onCadastrar} />
+        ) : (
+          <>
+            <div className="mb-4 flex items-baseline justify-between gap-3">
+              <p className="text-[14px] text-tinta-2" role="status">
+                {buscando ? `${plural(lista.length, 'livro', 'livros')} para “${termo.trim()}”` : plural(lista.length, 'livro', 'livros')}
+              </p>
+              <button type="button" onClick={() => setOrdem(ordem === 'az' ? 'recentes' : 'az')} className="-my-2 h-10 px-1 text-[14px] font-medium underline underline-offset-4">
+                {ordem === 'az' ? 'ordem: a–z' : 'ordem: recentes'}
+              </button>
+            </div>
+
+            {lista.length === 0 ? (
+              <NaoAchou termo={termo.trim()} onCadastrar={onCadastrar} />
+            ) : (
+              <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4">
+                {lista.map((f) => (
+                  <li key={f.livro.id} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 260px' }}>
+                    <Item ficha={f} pessoas={pessoas} onAbrir={onAbrir} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </main>
+    </>
+  )
+}
+
+function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void }) {
+  const { livro, emprestimo, leituras } = ficha
+  const lendo = leituras.filter((l) => l.status === 'lendo')
+  return (
+    <button type="button" onClick={() => onAbrir(livro.id)} className="group block w-full text-left">
+      <div className={`relative ${emprestimo ? 'outline-2 outline-offset-2 outline-fora outline-dashed' : ''}`}>
+        <Capa livro={livro} className={`transition-transform group-active:scale-[0.97] ${emprestimo ? 'opacity-40' : ''}`} />
+        {emprestimo && (
+          <span className="absolute inset-x-0 bottom-0 truncate bg-fora px-1.5 py-0.5 text-[12px] font-semibold text-[#121212]">com {emprestimo.pessoa.split(' ')[0].toLowerCase()}</span>
+        )}
+        {lendo.length > 0 && (
+          <span className="absolute top-1 left-1 flex gap-0.5" aria-label={`${lendo.map((l) => pessoas.nome(l.slot)).join(' e ')} lendo`}>
+            {lendo.map((l) => (
+              <span key={l.slot} className={`h-2.5 w-2.5 ring-1 ring-white ${l.slot === 1 ? 'bg-v1' : 'bg-v2'}`} />
+            ))}
+          </span>
+        )}
+        {livro._pendente ? <span className="absolute top-1 right-1 h-2.5 w-2.5 border border-dashed border-tinta bg-papel" title="ainda não enviado" /> : null}
+      </div>
+      <p className="mt-2 line-clamp-2 text-[14px] leading-tight font-medium">{livro.titulo}</p>
+      <p className="mt-0.5 truncate text-[12px] text-tinta-2">{livro.autores[0] ?? '—'}</p>
+      {!emprestimo && <Endereco caminho={ficha.caminho.slice(1)} compacto className="text-[12px] text-tinta-2" />}
+    </button>
+  )
+}
+
+function Vazio({ onCadastrar }: { onCadastrar: Props['onCadastrar'] }) {
+  return (
+    <section className="pt-4" aria-labelledby="t-vazio">
+      <h2 id="t-vazio" className="text-[40px] leading-[0.95] font-semibold tracking-[-0.03em]">
+        nenhum
+        <br />
+        livro
+        <br />
+        <span className="font-light">ainda</span>
+      </h2>
+      <p className="mt-4 max-w-[32ch] text-[16px] text-tinta-2">Comece pela estante mais perto: aponte a câmera para o código de barras atrás de cada livro.</p>
+      <div className="mt-6 flex flex-col gap-2">
+        <button type="button" onClick={() => onCadastrar('codigo')} className="flex h-14 items-center gap-3 bg-tinta px-4 text-[17px] font-medium text-papel">
+          <ScanBarcode size={22} aria-hidden="true" /> ler código de barras
+        </button>
+        <button type="button" onClick={() => onCadastrar('foto')} className="flex h-14 items-center gap-3 px-4 text-[17px] font-medium ring-1 ring-tinta ring-inset">
+          <Camera size={22} aria-hidden="true" /> fotografar a capa
+        </button>
+        <button type="button" onClick={() => onCadastrar('busca')} className="flex h-14 items-center gap-3 px-4 text-[17px] font-medium ring-1 ring-tinta ring-inset">
+          <Search size={22} aria-hidden="true" /> buscar por título
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function NaoAchou({ termo, onCadastrar }: { termo: string; onCadastrar: Props['onCadastrar'] }) {
+  const isbn = isbn13(termo)
+  return (
+    <div className="border-t-2 border-tinta pt-4">
+      <p className="text-[22px] leading-tight font-semibold">não está no acervo.</p>
+      <p className="mt-1 text-[15px] text-tinta-2">{termo ? 'Confira a grafia, ou cadastre agora.' : 'Nenhum livro neste filtro.'}</p>
+      {termo && (
+        <button type="button" onClick={() => onCadastrar('busca', termo)} className="mt-4 flex h-12 items-center gap-2 bg-tinta px-4 text-[16px] font-medium text-papel">
+          <Search size={19} aria-hidden="true" /> {isbn ? 'cadastrar este isbn' : `buscar “${termo.slice(0, 24)}” para cadastrar`}
+        </button>
+      )}
+    </div>
+  )
+}

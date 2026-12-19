@@ -1,0 +1,107 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useState } from 'react'
+import { BarraInferior, type Aba } from './componentes/BarraInferior'
+import { Marca } from './componentes/Marca'
+import { banco, gravarMeta, lerMeta } from './lib/banco'
+import { useAcervo, usePessoas, useSessao, useVoltar } from './lib/ganchos'
+import { iniciarSincronia, ligarTempoReal, puxar } from './lib/sincronia'
+import { configurado } from './lib/supabase'
+import { Acervo, type ModoCadastro } from './telas/Acervo'
+import { BoasVindas } from './telas/BoasVindas'
+import { Cadastrar } from './telas/Cadastrar'
+import { Casa } from './telas/Casa'
+import { Emprestados } from './telas/Emprestados'
+import { Entrar } from './telas/Entrar'
+import { Livro } from './telas/Livro'
+import { Nos } from './telas/Nos'
+
+function Abertura() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-bloco" aria-busy="true" aria-label="Carregando">
+      <Marca tamanho={56} />
+    </div>
+  )
+}
+
+function SemServidor() {
+  return (
+    <div className="pt-seguro flex min-h-dvh flex-col justify-center gap-4 bg-bloco px-6 text-bloco-tinta">
+      <Marca tamanho={56} />
+      <h1 className="text-[32px] font-semibold">quase pronto</h1>
+      <p className="max-w-[34ch] text-[17px] opacity-85">O app já está no ar, mas o servidor ainda não foi conectado. Volte em alguns minutos.</p>
+    </div>
+  )
+}
+
+export default function App() {
+  if (!configurado) return <SemServidor />
+  return <AppConectado />
+}
+
+function AppConectado() {
+  const sessao = useSessao()
+  const meuId = sessao?.user.id
+  const lar = useLiveQuery(() => banco.lar.toArray(), [])
+  const verificado = useLiveQuery(() => lerMeta<string>('lar-verificado'), [])
+
+  useEffect(() => {
+    if (!meuId) return
+    iniciarSincronia()
+    void puxar().then(() => gravarMeta('lar-verificado', meuId))
+  }, [meuId])
+
+  useEffect(() => {
+    if (lar?.[0]) ligarTempoReal(lar[0].id)
+  }, [lar])
+
+  if (sessao === undefined || lar === undefined) return <Abertura />
+  if (!sessao) return <Entrar />
+  if (!lar.length) {
+    // ainda não sabemos se a pessoa já tem lar (primeira abertura, rede lenta)
+    if (verificado !== meuId) return <Abertura />
+    return <BoasVindas onPronto={() => {}} />
+  }
+  return <Principal meuId={sessao.user.id} email={sessao.user.email} />
+}
+
+function Principal({ meuId, email }: { meuId: string; email: string | undefined }) {
+  const [aba, setAbaBruta] = useState<Aba>('acervo')
+  const [busca, setBusca] = useState('')
+  const [livro, setLivro] = useState<string | null>(null)
+  const [cadastro, setCadastro] = useState<{ modo: ModoCadastro; termo?: string } | null>(null)
+  const acervo = useAcervo()
+  const pessoas = usePessoas(meuId)
+
+  useVoltar(!!cadastro, () => setCadastro(null))
+  useVoltar(!!livro, () => setLivro(null))
+
+  // a página de baixo não rola enquanto há uma tela por cima
+  useEffect(() => {
+    document.documentElement.style.overflow = livro || cadastro ? 'hidden' : ''
+  }, [livro, cadastro])
+
+  function setAba(a: Aba) {
+    setAbaBruta(a)
+    window.scrollTo({ top: 0 })
+  }
+
+  if (!acervo || !pessoas) return <Abertura />
+
+  const abrir = (id: string) => setLivro(id)
+  const cadastrar = (modo: ModoCadastro, termo?: string) => setCadastro({ modo, termo })
+  const emprestados = acervo.fichas.filter((f) => f.emprestimo).length
+
+  return (
+    <div className="mx-auto min-h-dvh max-w-[640px] pb-[calc(80px+env(safe-area-inset-bottom))] sm:border-x sm:border-filete">
+      <div inert={!!(livro || cadastro)}>
+        {aba === 'acervo' && <Acervo acervo={acervo} pessoas={pessoas} busca={busca} setBusca={setBusca} onAbrir={abrir} onCadastrar={cadastrar} />}
+        {aba === 'casa' && <Casa acervo={acervo} onAbrir={abrir} />}
+        {aba === 'emprestados' && <Emprestados acervo={acervo} onAbrir={abrir} />}
+        {aba === 'nos' && <Nos acervo={acervo} pessoas={pessoas} email={email} />}
+        <BarraInferior aba={aba} setAba={setAba} onCadastrar={() => cadastrar('codigo')} emprestados={emprestados} />
+      </div>
+      {cadastro && <Cadastrar acervo={acervo} modoInicial={cadastro.modo} termoInicial={cadastro.termo} onFechar={() => setCadastro(null)} onAbrir={abrir} />}
+      {livro && <Livro key={livro} id={livro} acervo={acervo} pessoas={pessoas} onFechar={() => setLivro(null)} />}
+    </div>
+  )
+}

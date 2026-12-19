@@ -1,0 +1,100 @@
+import { banco, gravarMeta } from './banco'
+import { salvar } from './sincronia'
+import { hojeISO, ordinal } from './texto'
+import type { Emprestimo, Leitura, Livro, Lugar, Slot, TipoLugar } from './tipos'
+
+export const novoId = () => crypto.randomUUID()
+
+export async function salvarLivro(livro: Livro) {
+  await salvar('livros', livro)
+  if (livro.lugar_id) await gravarMeta('ultimo-lugar', livro.lugar_id)
+}
+
+export async function excluirLivro(livro: Livro) {
+  await salvar('livros', { ...livro, deleted: true })
+  await banco.fotos.delete(livro.id)
+}
+
+export async function emprestar(livroId: string, pessoa: string, telefone: string | null) {
+  const e: Emprestimo = {
+    id: novoId(),
+    livro_id: livroId,
+    pessoa: pessoa.trim(),
+    telefone: telefone?.trim() || null,
+    emprestado_em: hojeISO(),
+    devolvido_em: null,
+    deleted: false,
+  }
+  await salvar('emprestimos', e)
+  if (e.telefone) await gravarMeta(`telefone:${e.pessoa.toLowerCase()}`, e.telefone)
+}
+
+export async function devolver(e: Emprestimo) {
+  await salvar('emprestimos', { ...e, devolvido_em: hojeISO() })
+}
+
+export async function desfazerDevolucao(e: Emprestimo) {
+  await salvar('emprestimos', { ...e, devolvido_em: null })
+}
+
+export async function salvarLeitura(livroId: string, slot: Slot, mudar: Partial<Pick<Leitura, 'status' | 'estrelas' | 'nota'>>) {
+  const id = `${livroId}:${slot}`
+  const atual = await banco.leituras.get(id)
+  const l: Leitura = {
+    id,
+    livro_id: livroId,
+    slot,
+    status: atual?.status ?? null,
+    estrelas: atual?.estrelas ?? null,
+    nota: atual?.nota ?? null,
+    deleted: false,
+    ...mudar,
+  }
+  await salvar('leituras', l)
+}
+
+
+export async function criarLugar(tipo: TipoLugar, paiId: string | null, nome?: string): Promise<Lugar> {
+  const irmaos = await banco.lugares.filter((l) => !l.deleted && l.tipo === tipo && l.pai_id === paiId).toArray()
+  const ordem = irmaos.reduce((m, l) => Math.max(m, l.ordem), 0) + 1
+  const l: Lugar = {
+    id: novoId(),
+    tipo,
+    pai_id: paiId,
+    nome: (nome?.trim() || (tipo === 'prateleira' ? `${ordinal(ordem)} prateleira` : tipo === 'estante' ? `estante ${ordem}` : 'cômodo')).slice(0, 60),
+    ordem,
+    deleted: false,
+  }
+  await salvar('lugares', l)
+  return l
+}
+
+export async function renomearLugar(l: Lugar, nome: string) {
+  await salvar('lugares', { ...l, nome: nome.trim().slice(0, 60) })
+}
+
+/** Apaga o lugar e os de dentro; os livros que estavam lá ficam "sem lugar". */
+export async function excluirLugar(l: Lugar) {
+  const todos = await banco.lugares.filter((x) => !x.deleted).toArray()
+  const ids = new Set([l.id])
+  let mudou = true
+  while (mudou) {
+    mudou = false
+    for (const x of todos) if (x.pai_id && ids.has(x.pai_id) && !ids.has(x.id)) {
+      ids.add(x.id)
+      mudou = true
+    }
+  }
+  const livros = await banco.livros.filter((b) => !b.deleted && !!b.lugar_id && ids.has(b.lugar_id)).toArray()
+  for (const b of livros) await salvar('livros', { ...b, lugar_id: null })
+  for (const x of todos.filter((x) => ids.has(x.id)).reverse()) await salvar('lugares', { ...x, deleted: true })
+}
+
+/** Lista de contatos já usados em empréstimos (para sugerir ao digitar). */
+export async function pessoasConhecidas(): Promise<{ pessoa: string; telefone: string | null }[]> {
+  const todos = await banco.emprestimos.filter((e) => !e.deleted).toArray()
+  const m = new Map<string, { pessoa: string; telefone: string | null }>()
+  for (const e of todos.sort((a, b) => a.emprestado_em.localeCompare(b.emprestado_em)))
+    m.set(e.pessoa.toLowerCase(), { pessoa: e.pessoa, telefone: e.telefone ?? m.get(e.pessoa.toLowerCase())?.telefone ?? null })
+  return [...m.values()]
+}

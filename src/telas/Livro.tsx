@@ -1,0 +1,343 @@
+import { ArrowLeft, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Capa } from '../componentes/Capa'
+import { Endereco } from '../componentes/Endereco'
+import { EscolherLugar } from '../componentes/EscolherLugar'
+import { Folha } from '../componentes/Folha'
+import { FormLivro } from '../componentes/FormLivro'
+import { desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
+import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
+import { guardarFoto } from '../lib/sincronia'
+import { dataCurta, haQuanto, linkCobranca } from '../lib/texto'
+import type { Leitura, Slot, StatusLeitura } from '../lib/tipos'
+
+interface Props {
+  id: string
+  acervo: Acervo
+  pessoas: Pessoas
+  onFechar: () => void
+}
+
+export function Livro({ id, acervo, pessoas, onFechar }: Props) {
+  const ficha = acervo.porId.get(id)
+  const [editando, setEditando] = useState(false)
+  const [movendo, setMovendo] = useState(false)
+  const [emprestando, setEmprestando] = useState(false)
+  const fotoUrl = useFoto(ficha?.livro)
+
+  if (!ficha)
+    return (
+      <div className="tela-por-cima fixed inset-0 z-30 grid place-items-center bg-papel p-6 text-center">
+        <div>
+          <p className="text-[20px] font-semibold">este livro saiu do acervo.</p>
+          <button type="button" onClick={onFechar} className="mt-4 h-12 bg-tinta px-5 text-papel">
+            voltar
+          </button>
+        </div>
+      </div>
+    )
+
+  const { livro, emprestimo, caminho } = ficha
+  const historico = acervo.emprestimos.filter((e) => e.livro_id === id && e.devolvido_em).sort((a, b) => b.emprestado_em.localeCompare(a.emprestado_em))
+  const leituraDe = (s: Slot) => ficha.leituras.find((l) => l.slot === s)
+  const slots = [pessoas.eu?.slot, pessoas.outro?.slot].filter((s): s is Slot => !!s)
+
+  return (
+    <div className="tela-por-cima fixed inset-0 z-30 overflow-y-auto bg-papel">
+      <header className="pt-seguro sticky top-0 z-10 flex h-[calc(56px+max(env(safe-area-inset-top),12px))] items-end border-b border-filete bg-papel px-2 pb-1">
+        <button type="button" onClick={onFechar} aria-label="Voltar" className="grid h-11 w-11 place-items-center">
+          <ArrowLeft size={24} />
+        </button>
+        <div className="flex-1" />
+        <button type="button" onClick={() => setEditando(true)} className="flex h-11 items-center gap-1.5 px-3 text-[15px] font-medium">
+          <Pencil size={17} aria-hidden="true" /> editar
+        </button>
+        <button
+          type="button"
+          aria-label="Excluir do acervo"
+          onClick={() => {
+            if (confirm(`Tirar “${livro.titulo}” do acervo?`)) {
+              void excluirLivro(livro)
+              onFechar()
+            }
+          }}
+          className="grid h-11 w-11 place-items-center text-tinta-2"
+        >
+          <Trash2 size={19} />
+        </button>
+      </header>
+
+      <main className="mx-auto max-w-[640px] px-4 pt-5 pb-16">
+        <div className="flex gap-4">
+          <Capa livro={livro} className={`w-[38%] shrink-0 ${emprestimo ? 'opacity-50' : ''}`} />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[26px] leading-[1.05] font-semibold tracking-[-0.015em] [overflow-wrap:anywhere]">{livro.titulo}</h1>
+            {livro.subtitulo && <p className="mt-1 text-[16px] leading-snug text-tinta-2">{livro.subtitulo}</p>}
+            <p className="mt-2 text-[16px]">{livro.autores.join(', ') || 'autoria não informada'}</p>
+            <p className="mt-2 text-[14px] leading-snug text-tinta-2">
+              {[livro.editora, livro.ano, livro.paginas && `${livro.paginas} p.`].filter(Boolean).join(' · ')}
+              {livro.isbn && (
+                <>
+                  <br />
+                  isbn {livro.isbn}
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+
+        {/* Onde está / com quem está */}
+        <section aria-labelledby="t-onde" className="mt-7">
+          <h2 id="t-onde" className="border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2">
+            {emprestimo ? 'com quem está' : 'onde está'}
+          </h2>
+          {emprestimo ? (
+            <div className="mt-2 bg-fora p-4 text-[#121212]">
+              <p className="text-[28px] leading-none font-semibold">com {emprestimo.pessoa.toLowerCase()}</p>
+              <p className="mt-2 text-[15px]">
+                desde {dataCurta(emprestimo.emprestado_em)} · {haQuanto(emprestimo.emprestado_em)}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button type="button" onClick={() => void devolver(emprestimo)} className="h-12 flex-1 bg-[#121212] text-[16px] font-semibold text-[#f5f5f2]">
+                  voltou para casa
+                </button>
+                {emprestimo.telefone && (
+                  <a
+                    href={linkCobranca(emprestimo.telefone, emprestimo.pessoa, livro.titulo, emprestimo.emprestado_em)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex h-12 flex-1 items-center justify-center gap-1.5 text-[16px] font-semibold ring-2 ring-[#121212] ring-inset"
+                  >
+                    <MessageCircle size={18} aria-hidden="true" /> cobrar
+                  </a>
+                )}
+              </div>
+              <p className="mt-3 text-[13px]">Lugar dele em casa: {caminho.map((l) => l.nome.toLowerCase()).join(' › ') || 'sem lugar'}</p>
+            </div>
+          ) : (
+            <>
+              <Endereco caminho={caminho} className="mt-2 text-[22px]" />
+              <div className="mt-4 flex gap-2">
+                <button type="button" onClick={() => setMovendo(true)} className="flex h-12 flex-1 items-center justify-center gap-1.5 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+                  <MapPin size={18} aria-hidden="true" /> mudar de lugar
+                </button>
+                <button type="button" onClick={() => setEmprestando(true)} className="h-12 flex-1 bg-tinta text-[16px] font-semibold text-papel">
+                  emprestar
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* Leitura de cada um */}
+        <section aria-labelledby="t-leitura" className="mt-8">
+          <h2 id="t-leitura" className="border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2">
+            leitura
+          </h2>
+          {slots.map((s) => (
+            <BlocoLeitura key={s} livroId={id} slot={s} nome={pessoas.nome(s)} minha={s === pessoas.eu?.slot} leitura={leituraDe(s)} />
+          ))}
+        </section>
+
+        {historico.length > 0 && (
+          <section aria-labelledby="t-hist" className="mt-8">
+            <h2 id="t-hist" className="border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2">
+              já esteve com
+            </h2>
+            <ul className="mt-1 divide-y divide-filete">
+              {historico.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-2 py-2.5">
+                  <span>
+                    <span className="text-[16px] line-through decoration-1">{e.pessoa}</span>
+                    <span className="block text-[13px] text-tinta-2">
+                      {dataCurta(e.emprestado_em)} – {dataCurta(e.devolvido_em!)}
+                    </span>
+                  </span>
+                  {!emprestimo && historico[0].id === e.id && (
+                    <button type="button" onClick={() => void desfazerDevolucao(e)} className="flex h-10 items-center gap-1 text-[13px] text-tinta-2">
+                      <Undo2 size={15} aria-hidden="true" /> não voltou
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+
+      <EscolherLugar
+        aberta={movendo}
+        lugares={acervo.lugares}
+        atual={livro.lugar_id}
+        onEscolher={(l) => {
+          void salvarLivro({ ...livro, lugar_id: l })
+          setMovendo(false)
+        }}
+        onFechar={() => setMovendo(false)}
+      />
+
+      <FolhaEmprestar aberta={emprestando} titulo={livro.titulo} onFechar={() => setEmprestando(false)} onEmprestar={(p, t) => void emprestar(id, p, t).then(() => setEmprestando(false))} />
+
+      <Folha aberta={editando} titulo="editar livro" onFechar={() => setEditando(false)}>
+        {editando && (
+          <FormLivro
+            id={id}
+            inicial={livro}
+            fotoAtualUrl={fotoUrl}
+            lugarId={livro.lugar_id}
+            lugares={acervo.lugares}
+            rotuloSalvar="salvar"
+            onSalvar={(d, l, f) => {
+              void salvarLivro({ ...livro, ...d, lugar_id: l, capa_foto: livro.capa_foto || !!f })
+              if (f) void guardarFoto(id, f)
+              setEditando(false)
+            }}
+            onCancelar={() => setEditando(false)}
+          />
+        )}
+      </Folha>
+    </div>
+  )
+}
+
+const STATUS: { id: StatusLeitura; rotulo: string }[] = [
+  { id: 'quero', rotulo: 'quero ler' },
+  { id: 'lendo', rotulo: 'lendo' },
+  { id: 'lido', rotulo: 'lido' },
+]
+
+function BlocoLeitura({ livroId, slot, nome, minha, leitura }: { livroId: string; slot: Slot; nome: string; minha: boolean; leitura: Leitura | undefined }) {
+  const [nota, setNota] = useState(leitura?.nota ?? '')
+  useEffect(() => setNota(leitura?.nota ?? ''), [leitura?.nota])
+  const cor = slot === 1 ? 'text-v1' : 'text-v2'
+  const fundo = slot === 1 ? 'bg-v1' : 'bg-v2'
+
+  if (!minha) {
+    return (
+      <div className="mt-3 border-b border-filete pb-3">
+        <p className={`text-[15px] font-semibold ${cor}`}>{nome.toLowerCase()}</p>
+        <p className="mt-0.5 text-[16px]">
+          {leitura?.status ? STATUS.find((x) => x.id === leitura.status)!.rotulo : 'nada marcado'}
+          {leitura?.estrelas ? ` · ${leitura.estrelas} de 5` : ''}
+        </p>
+        {leitura?.nota && <p className="mt-1 text-[15px] whitespace-pre-line text-tinta-2">“{leitura.nota}”</p>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="mt-3 border-b border-filete pb-4">
+      <p className={`text-[15px] font-semibold ${cor}`}>{nome.toLowerCase()} (você)</p>
+      <div role="group" aria-label="Sua leitura" className="mt-2 grid grid-cols-3 gap-1">
+        {STATUS.map((s) => {
+          const ativo = leitura?.status === s.id
+          return (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={ativo}
+              onClick={() => void salvarLeitura(livroId, slot, { status: ativo ? null : s.id })}
+              className={`h-11 text-[15px] font-medium ${ativo ? `${fundo} text-white` : 'ring-1 ring-tinta/25 ring-inset'}`}
+            >
+              {s.rotulo}
+            </button>
+          )
+        })}
+      </div>
+      <div role="group" aria-label="Sua avaliação" className="mt-3 flex items-center gap-0.5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-label={`${n} de 5`}
+            aria-pressed={leitura?.estrelas === n}
+            onClick={() => void salvarLeitura(livroId, slot, { estrelas: leitura?.estrelas === n ? null : n })}
+            className="grid h-11 w-11 place-items-center"
+          >
+            <Star size={24} strokeWidth={1.75} className={(leitura?.estrelas ?? 0) >= n ? `${cor} fill-current` : 'text-tinta-2'} />
+          </button>
+        ))}
+      </div>
+      <label htmlFor={`nota-${livroId}`} className="mt-2 block text-[13px] font-semibold text-tinta-2">
+        sua nota
+      </label>
+      <textarea
+        id={`nota-${livroId}`}
+        value={nota}
+        onChange={(e) => setNota(e.target.value)}
+        onBlur={() => nota !== (leitura?.nota ?? '') && void salvarLeitura(livroId, slot, { nota: nota.trim() || null })}
+        rows={3}
+        placeholder="o que achou, trechos, para quem indicaria…"
+        className="mt-1 w-full resize-y bg-folha p-3 text-[16px] ring-1 ring-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1"
+      />
+    </div>
+  )
+}
+
+function FolhaEmprestar({ aberta, titulo, onFechar, onEmprestar }: { aberta: boolean; titulo: string; onFechar: () => void; onEmprestar: (pessoa: string, telefone: string | null) => void }) {
+  const [pessoa, setPessoa] = useState('')
+  const [telefone, setTelefone] = useState('')
+  const [conhecidas, setConhecidas] = useState<{ pessoa: string; telefone: string | null }[]>([])
+  useEffect(() => {
+    if (!aberta) return
+    setPessoa('')
+    setTelefone('')
+    void pessoasConhecidas().then(setConhecidas)
+  }, [aberta])
+
+  return (
+    <Folha aberta={aberta} titulo="emprestar" onFechar={onFechar}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (pessoa.trim()) onEmprestar(pessoa, telefone.replace(/[^0-9+() -]/g, '') || null)
+        }}
+        className="flex flex-col gap-3"
+      >
+        <p className="text-[15px] text-tinta-2">“{titulo}” sai da estante e fica marcado em laranja até voltar.</p>
+        <div>
+          <label htmlFor="emp-pessoa" className="mb-1 block text-[13px] font-semibold text-tinta-2">
+            para quem
+          </label>
+          <input
+            id="emp-pessoa"
+            data-foco-inicial
+            required
+            list="emp-conhecidas"
+            autoComplete="off"
+            value={pessoa}
+            onChange={(e) => {
+              setPessoa(e.target.value)
+              const c = conhecidas.find((x) => x.pessoa.toLowerCase() === e.target.value.trim().toLowerCase())
+              if (c?.telefone && !telefone) setTelefone(c.telefone)
+            }}
+            className="h-12 w-full bg-folha px-3 text-[17px] ring-1 ring-tinta/25 outline-none focus:ring-2 focus:ring-v1"
+          />
+          <datalist id="emp-conhecidas">
+            {conhecidas.map((c) => (
+              <option key={c.pessoa} value={c.pessoa} />
+            ))}
+          </datalist>
+        </div>
+        <div>
+          <label htmlFor="emp-tel" className="mb-1 block text-[13px] font-semibold text-tinta-2">
+            whatsapp (opcional, para cobrar depois)
+          </label>
+          <input
+            id="emp-tel"
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            value={telefone}
+            onChange={(e) => setTelefone(e.target.value)}
+            placeholder="(11) 98765-4321"
+            className="h-12 w-full bg-folha px-3 text-[17px] ring-1 ring-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1"
+          />
+        </div>
+        <button type="submit" disabled={!pessoa.trim()} className="mt-1 h-14 bg-tinta text-[17px] font-semibold text-papel disabled:opacity-40">
+          emprestar
+        </button>
+      </form>
+    </Folha>
+  )
+}

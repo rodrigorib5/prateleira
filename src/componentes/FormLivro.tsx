@@ -1,0 +1,209 @@
+import { Camera, MapPin } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { caminhoDe } from '../lib/ganchos'
+import { comprimir } from '../lib/imagem'
+import { isbn13 } from '../lib/texto'
+import type { Livro, Lugar } from '../lib/tipos'
+import { CapaConcreta } from './CapaConcreta'
+import { Endereco } from './Endereco'
+import { EscolherLugar } from './EscolherLugar'
+
+export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url'>
+
+interface Props {
+  id: string
+  inicial: Rascunho
+  fotoInicial?: Blob | null
+  fotoAtualUrl?: string | null
+  lugarId: string | null
+  lugares: Lugar[]
+  rotuloSalvar: string
+  onSalvar: (dados: Rascunho, lugarId: string | null, foto: Blob | null | undefined) => void
+  onCancelar?: () => void
+  rotuloCancelar?: string
+}
+
+const campo = 'h-12 w-full bg-folha px-3 text-[17px] ring-1 ring-tinta/25 outline-none focus:ring-2 focus:ring-v1'
+const rotulo = 'mb-1 block text-[13px] font-semibold text-tinta-2'
+
+/** Dados do exemplar: revisa o que foi encontrado (ou preenche à mão) e escolhe o lugar. */
+export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lugares, rotuloSalvar, onSalvar, onCancelar, rotuloCancelar }: Props) {
+  const u = useId()
+  const [d, setD] = useState({
+    titulo: inicial.titulo,
+    subtitulo: inicial.subtitulo ?? '',
+    autores: inicial.autores.join(', '),
+    editora: inicial.editora ?? '',
+    ano: inicial.ano ? String(inicial.ano) : '',
+    paginas: inicial.paginas ? String(inicial.paginas) : '',
+    isbn: inicial.isbn ?? '',
+  })
+  const [lugar, setLugar] = useState(lugarId)
+  // o lugar escolhido na barra "vai para" vale também para o livro aberto
+  useEffect(() => setLugar(lugarId), [lugarId])
+  const [escolhendo, setEscolhendo] = useState(false)
+  const [foto, setFoto] = useState<Blob | null | undefined>(fotoInicial ?? undefined)
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null)
+  const [erro, setErro] = useState('')
+  const arquivo = useRef<HTMLInputElement>(null)
+  const porId = new Map(lugares.map((l) => [l.id, l]))
+
+  useEffect(() => {
+    if (!foto) return setFotoUrl(null)
+    const url = URL.createObjectURL(foto)
+    setFotoUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [foto])
+
+  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value })
+
+  function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    const titulo = d.titulo.trim()
+    if (!titulo) return setErro('O livro precisa de um título.')
+    const isbn = d.isbn.trim() ? isbn13(d.isbn) : null
+    if (d.isbn.trim() && !isbn) return setErro('Esse ISBN não confere. Revise os números ou deixe em branco.')
+    const ano = d.ano ? Number(d.ano) : null
+    const paginas = d.paginas ? Number(d.paginas) : null
+    onSalvar(
+      {
+        titulo: titulo.slice(0, 300),
+        subtitulo: d.subtitulo.trim() || null,
+        autores: d.autores
+          .split(/[,;\n]/)
+          .map((a) => a.trim())
+          .filter(Boolean)
+          .slice(0, 12),
+        editora: d.editora.trim() || null,
+        ano: ano && ano >= 1400 && ano <= 2200 ? ano : null,
+        paginas: paginas && paginas > 0 && paginas < 20000 ? paginas : null,
+        isbn,
+        altura_cm: inicial.altura_cm,
+        capa_url: inicial.capa_url,
+      },
+      lugar,
+      foto,
+    )
+  }
+
+  const imagem = fotoUrl ?? fotoAtualUrl ?? inicial.capa_url
+
+  return (
+    <>
+    <form onSubmit={enviar} className="flex flex-col gap-4">
+      <div className="flex gap-4">
+        <div className="w-[34%] shrink-0">
+          <div className="aspect-[2/3] overflow-hidden bg-folha ring-1 ring-tinta/15">
+            {imagem ? (
+              <img src={imagem} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+            ) : (
+              <CapaConcreta id={id} titulo={d.titulo || 'sem título'} autor={d.autores.split(',')[0]} className="h-full w-full" />
+            )}
+          </div>
+          <button type="button" onClick={() => arquivo.current?.click()} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 text-[14px] font-medium ring-1 ring-tinta/30 ring-inset">
+            <Camera size={17} aria-hidden="true" /> {foto || fotoAtualUrl ? 'trocar foto' : 'foto da capa'}
+          </button>
+          <input
+            ref={arquivo}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            tabIndex={-1}
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) setFoto(await comprimir(f))
+            }}
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div>
+            <label htmlFor={`${u}-t`} className={rotulo}>
+              título
+            </label>
+            <input id={`${u}-t`} required value={d.titulo} onChange={set('titulo')} className={campo} />
+          </div>
+          <div>
+            <label htmlFor={`${u}-a`} className={rotulo}>
+              autoria
+            </label>
+            <input id={`${u}-a`} value={d.autores} onChange={set('autores')} placeholder="separe com vírgula" className={campo} />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <span className={rotulo}>onde vai ficar</span>
+        <button type="button" onClick={() => setEscolhendo(true)} className="flex min-h-14 w-full items-center gap-3 bg-folha px-3 py-2 text-left ring-1 ring-tinta/25">
+          <MapPin size={20} aria-hidden="true" className="shrink-0" />
+          <Endereco caminho={caminhoDe(lugar, porId)} className="min-w-0 flex-1 text-[16px]" />
+          <span className="text-[14px] font-medium underline underline-offset-4">mudar</span>
+        </button>
+      </div>
+
+      <details className="group">
+        <summary className="flex h-11 cursor-pointer list-none items-center text-[15px] font-medium underline underline-offset-4">mais dados (editora, ano, isbn…)</summary>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <label htmlFor={`${u}-s`} className={rotulo}>
+              subtítulo
+            </label>
+            <input id={`${u}-s`} value={d.subtitulo} onChange={set('subtitulo')} className={campo} />
+          </div>
+          <div className="col-span-2">
+            <label htmlFor={`${u}-e`} className={rotulo}>
+              editora
+            </label>
+            <input id={`${u}-e`} value={d.editora} onChange={set('editora')} className={campo} />
+          </div>
+          <div>
+            <label htmlFor={`${u}-y`} className={rotulo}>
+              ano
+            </label>
+            <input id={`${u}-y`} inputMode="numeric" value={d.ano} onChange={set('ano')} className={campo} />
+          </div>
+          <div>
+            <label htmlFor={`${u}-p`} className={rotulo}>
+              páginas
+            </label>
+            <input id={`${u}-p`} inputMode="numeric" value={d.paginas} onChange={set('paginas')} className={campo} />
+          </div>
+          <div className="col-span-2">
+            <label htmlFor={`${u}-i`} className={rotulo}>
+              isbn
+            </label>
+            <input id={`${u}-i`} inputMode="numeric" value={d.isbn} onChange={set('isbn')} className={campo} />
+          </div>
+        </div>
+      </details>
+
+      {erro && (
+        <p role="alert" className="text-[15px] font-semibold text-erro">
+          {erro}
+        </p>
+      )}
+      <div className="flex gap-2">
+        {onCancelar && (
+          <button type="button" onClick={onCancelar} className="h-14 flex-1 text-[17px] font-medium ring-1 ring-tinta ring-inset">
+            {rotuloCancelar ?? 'cancelar'}
+          </button>
+        )}
+        <button type="submit" className="h-14 flex-[2] bg-tinta text-[17px] font-semibold text-papel">
+          {rotuloSalvar}
+        </button>
+      </div>
+    </form>
+      <EscolherLugar
+        aberta={escolhendo}
+        lugares={lugares}
+        atual={lugar}
+        onEscolher={(l) => {
+          setLugar(l)
+          setEscolhendo(false)
+        }}
+        onFechar={() => setEscolhendo(false)}
+      />
+    </>
+  )
+}
