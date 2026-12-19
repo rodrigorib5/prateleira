@@ -61,11 +61,10 @@ Deno.serve(async (req) => {
   if (!corpo.imagem || corpo.imagem.length > 1_500_000) return resposta({ erro: "imagem" }, 400);
 
   // Modelo principal e reservas: em pico de demanda (503) ou cota (429) de um, tenta o próximo
-  // (os "lite" respondem em ~1,5 s; o flash completo pode levar dezenas de segundos em pico)
+  // Só modelos "lite" (decisão do Rodrigo): respondem em ~1,5 s e gastam pouco da cota
   const modelos: [string, string][] = [
-    [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite", "minimal"],
+    ["gemini-3.5-flash-lite", "minimal"],
     ["gemini-3.1-flash-lite", "minimal"],
-    ["gemini-3.8-flash", "low"],
   ];
   const pedido = (pensar: string) => JSON.stringify({
     systemInstruction: { parts: [{ text: INSTRUCAO }] },
