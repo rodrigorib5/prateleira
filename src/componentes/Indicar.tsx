@@ -110,7 +110,7 @@ export function Indicar({ pergunta, acervo, pessoas, onAbrir, onFechar, recarreg
           {r.daCasa.length > 0 && (
             <section aria-labelledby="t-da-casa" className="mt-4">
               <h3 id="t-da-casa" className="text-[13px] font-semibold text-tinta-2">
-                {r.procura ? 'pode ser este' : 'na estante de vocês'}
+                {r.procura ? (r.daCasa.length > 1 ? `podem ser estes (${r.daCasa.length})` : 'pode ser este') : `na estante de vocês (${r.daCasa.length})`}
               </h3>
               <ul className="divide-y divide-filete">
                 {r.daCasa.map(({ id, motivo }) => {

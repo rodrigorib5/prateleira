@@ -31,12 +31,12 @@ const ESQUEMA = {
     resposta: { type: "string", description: "uma frase curta, em português do Brasil, apresentando as indicações ou o que achou (ou explicando por que não há)" },
     da_casa: {
       type: "array",
-      description: "até 4 livros DO ACERVO que atendem ao pedido, os melhores primeiro; prefira os que a pessoa ainda não leu",
+      description: "TODOS os livros DO ACERVO que atendem ao pedido (sem limite de quantidade), os melhores primeiro; prefira os que a pessoa ainda não leu",
       items: {
         type: "object",
         properties: {
           i: { type: "integer", description: "o índice i do livro no acervo" },
-          motivo: { type: "string", description: "uma frase: por que combina com o pedido" },
+          motivo: { type: "string", description: "frase curta (até 15 palavras): por que combina com o pedido" },
         },
         required: ["i", "motivo"],
       },
@@ -85,13 +85,13 @@ const INSTRUCAO =
   "Você é quem indica livros numa casa de leitores. Recebe um pedido em texto livre e o acervo da casa em JSON " +
   "(i = índice, t = título, a = autoria, g = gêneros, r = começo do resumo, l = estrelas que quem pede deu ao livro já lido, 0 = lido sem nota; " +
   "s = 'lendo', 'quero' (quer ler) ou 'desejo' (ainda não tem, está na lista de desejos)). " +
-  "Em da_casa, indique só livros do acervo (pelo índice) que atendem ao pedido; não indique os já lidos por quem pede, " +
+  "Em da_casa, liste TODOS os livros do acervo (pelo índice) que atendem ao pedido, sem parar nos primeiros: se dez livros da casa servem, liste os dez; não indique os já lidos por quem pede, " +
   "a menos que o pedido seja para reler; 'desejo' não está em casa, então não entra em da_casa. " +
   "Em para_conhecer, indique só livros que existem de verdade (nada inventado), que não estejam no acervo nem na lista de desejos, " +
   "de preferência com edição em português no Brasil. Use os livros lidos e as estrelas para entender o gosto de quem pede. " +
   "Motivos curtos, concretos e sem spoiler. " +
   "Se o pedido for para ACHAR um livro que a casa tem (ex.: 'onde está meu livro que fala de uma bruxa má', 'aquele do menino no barco'), " +
-  "marque procura = true: em da_casa ponha os livros do acervo que batem com a descrição, do mais ao menos provável, inclusive os já lidos, " +
+  "marque procura = true: em da_casa ponha todos os livros do acervo que batem com a descrição, do mais ao menos provável, inclusive os já lidos, " +
   "usando o que você sabe da obra e o resumo; motivo = o que no livro bate com a descrição; para_conhecer fica vazio. " +
   "Se nenhum livro da casa bater, diga isso em resposta. " +
   "Se o pedido não for sobre livros, devolva listas vazias e explique em resposta.";
@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
       responseJsonSchema: classificar ? ESQUEMA_CLASSIFICAR : ESQUEMA,
       thinkingConfig: { thinkingLevel: classificar ? "minimal" : "low" },
       // ~25 tokens por livro classificado
-      maxOutputTokens: classificar ? Math.min(16_384, 1024 + acervo.length * 40) : 3072,
+      maxOutputTokens: classificar ? Math.min(16_384, 1024 + acervo.length * 40) : 8192,
     },
     store: false,
   });
@@ -197,8 +197,8 @@ Deno.serve(async (req) => {
       procura: d?.procura === true,
       resposta: limpa(d?.resposta, 400),
       da_casa: (Array.isArray(d?.da_casa) ? d.da_casa : [])
-        .filter((x: { i?: unknown }) => indices.has(Number(x.i)))
-        .slice(0, 4)
+        .filter((x: { i?: unknown }, n: number, todos: { i?: unknown }[]) => indices.has(Number(x.i)) && todos.findIndex((y) => Number(y.i) === Number(x.i)) === n)
+        .slice(0, 100)
         .map((x: { i: number; motivo?: unknown }) => ({ i: Number(x.i), motivo: limpa(x.motivo) })),
       para_conhecer: d?.procura === true ? [] : (Array.isArray(d?.para_conhecer) ? d.para_conhecer : [])
         .map((x: { titulo?: unknown; autor?: unknown; motivo?: unknown }) => ({ titulo: limpa(x.titulo, 200), autor: limpa(x.autor, 120), motivo: limpa(x.motivo) }))
