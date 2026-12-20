@@ -6,7 +6,7 @@ import { EscolherLugar } from '../componentes/EscolherLugar'
 import { Folha } from '../componentes/Folha'
 import { FormLivro } from '../componentes/FormLivro'
 import { chegouEmCasa, completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
-import { mesmaColecao, nomesDeColecoes, rotuloColecao } from '../lib/colecoes'
+import { colecaoDe, mesmaColecao, nomesDeColecoes, rotuloColecao } from '../lib/colecoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
 import { dataCurta, diaLocal, haQuanto, linkCobranca } from '../lib/texto'
@@ -51,7 +51,7 @@ export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
   const { livro, emprestimo, caminho } = ficha
   const historico = acervo.emprestimos.filter((e) => e.livro_id === id && e.devolvido_em).sort((a, b) => b.emprestado_em.localeCompare(a.emprestado_em))
   const leituraDe = (s: Slot) => ficha.leituras.find((l) => l.slot === s)
-  const colecao = mesmaColecao(acervo, livro.colecao)
+  const colecao = mesmaColecao(acervo, livro)
   // quem cadastrou: linha ainda só no aparelho não tem created_by, então foi quem está aqui
   const cadastrou = !livro.created_by || livro.created_by === pessoas.eu?.user_id ? pessoas.eu : pessoas.outro?.user_id === livro.created_by ? pessoas.outro : undefined
   const slots = [pessoas.eu?.slot, pessoas.outro?.slot].filter((s): s is Slot => !!s)
@@ -200,7 +200,7 @@ export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
               nesta coleção
             </h2>
             <p className="mt-1 text-[14px] text-tinta-2">
-              {livro.colecao} · {colecao.length} livros
+              {colecaoDe(livro)?.nome} · {colecao.length} livros
             </p>
             <ul className="mt-1 divide-y divide-filete">
               {colecao.map((f) => {

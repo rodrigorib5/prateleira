@@ -5,7 +5,7 @@ import { Endereco } from '../componentes/Endereco'
 import { Folha } from '../componentes/Folha'
 import { Indicar } from '../componentes/Indicar'
 import { SinalSincronia } from '../componentes/SinalSincronia'
-import { agruparColecoes, porVolume, rotuloCurtoColecao } from '../lib/colecoes'
+import { agruparColecoes, colecaoDe, juntarColecoes, porVolume, rotuloCurtoColecao } from '../lib/colecoes'
 import { parecePergunta } from '../lib/indicar'
 import { lerAcervo, type Acervo as Dados, type Ficha, type Pessoas } from '../lib/ganchos'
 import { isbn13, normalizar, plural } from '../lib/texto'
@@ -29,7 +29,7 @@ function passa(f: Ficha, filtro: Filtro, agora: number) {
   if (filtro === 'todos' || filtro === 'desejos') return true
   if (filtro === 'novos') return agora - Date.parse(f.livro.created_at ?? '') < SEMANA
   if (filtro === 'emprestados') return !!f.emprestimo
-  if (filtro === 'colecoes') return !!f.livro.colecao?.trim()
+  if (filtro === 'colecoes') return !!colecaoDe(f.livro)
   if (filtro === 'sem-lugar') return !f.caminho.length
   if (filtro.startsWith('comodo:')) return f.caminho[0]?.id === filtro.slice(7)
   if (filtro.startsWith('genero:')) return !!f.livro.generos?.includes(filtro.slice(7))
@@ -39,9 +39,9 @@ function passa(f: Ficha, filtro: Filtro, agora: number) {
 
 /** Na ordem A–Z, os volumes de uma coleção ficam juntos e em ordem, no lugar do nome da coleção. */
 const ordemAZ = (a: Ficha, b: Ficha) => {
-  const ca = a.livro.colecao?.trim() || a.livro.titulo
-  const cb = b.livro.colecao?.trim() || b.livro.titulo
-  return ca.localeCompare(cb, 'pt-BR') || (a.livro.colecao && b.livro.colecao ? porVolume(a, b) : a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
+  const xa = colecaoDe(a.livro)
+  const xb = colecaoDe(b.livro)
+  return (xa?.nome ?? a.livro.titulo).localeCompare(xb?.nome ?? b.livro.titulo, 'pt-BR') || (xa && xb ? porVolume(a, b) : a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
 }
 
 /** "Silva" de "Ana Maria Silva": autor é ordenado pelo sobrenome. */
@@ -95,6 +95,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
     r = r.filter((f) => passa(f, filtro, agora))
     if (ordem === 'az') r = [...r].sort(ordemAZ)
     if (ordem === 'autor') r = [...r].sort((a, b) => sobrenome(a).localeCompare(sobrenome(b), 'pt-BR') || ordemAZ(a, b))
+    // os volumes de uma coleção ficam juntos e em ordem crescente, em qualquer ordem
+    r = juntarColecoes(r)
     return r
   }, [acervo.fichas, acervo.desejos, combinam, termo, filtro, ordem])
 
