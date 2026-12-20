@@ -42,20 +42,23 @@ export function BarraInferior({ aba, setAba, onCadastrar, emprestados }: Props) 
     )
   }
   return (
-    <nav aria-label="Principal" className="pb-seguro fixed inset-x-0 bottom-0 z-20">
-      <div className="mx-auto flex h-[64px] max-w-[640px] items-stretch border-t border-tinta/90 bg-papel sm:border-x">
-        {ABAS.slice(0, 2).map(botao)}
-        <div className="flex flex-1 items-center justify-center">
-          <button
-            type="button"
-            onClick={onCadastrar}
-            aria-label="Cadastrar livro"
-            className="-mt-5 grid h-14 w-14 place-items-center bg-tinta text-papel shadow-[0_6px_16px_rgb(0_0_0/0.25)] transition-transform active:scale-95"
-          >
-            <Plus size={28} strokeWidth={2.25} aria-hidden="true" />
-          </button>
+    <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-20">
+      {/* o fundo desce pela faixa da barra de início do iPhone (e um pouco além, para o "elástico" da rolagem não mostrar livros por baixo) */}
+      <div className="pb-seguro relative mx-auto max-w-[640px] border-t border-tinta/90 bg-papel after:absolute after:inset-x-0 after:top-full after:h-40 after:bg-papel sm:border-x">
+        <div className="flex h-[64px] items-stretch">
+          {ABAS.slice(0, 2).map(botao)}
+          <div className="flex flex-1 items-center justify-center">
+            <button
+              type="button"
+              onClick={onCadastrar}
+              aria-label="Cadastrar livro"
+              className="-mt-5 grid h-14 w-14 place-items-center bg-tinta text-papel shadow-[0_6px_16px_rgb(0_0_0/0.25)] transition-transform active:scale-95"
+            >
+              <Plus size={28} strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          </div>
+          {ABAS.slice(2).map(botao)}
         </div>
-        {ABAS.slice(2).map(botao)}
       </div>
     </nav>
   )
