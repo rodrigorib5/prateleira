@@ -7,6 +7,14 @@ import { supabase } from './supabase'
 import { normalizar } from './texto'
 import type { Slot } from './tipos'
 
+/** Frase que é pergunta ou pedido, e não um título ou autor: vai para a IA ao confirmar a busca. */
+export function parecePergunta(t: string) {
+  const s = t.trim().toLowerCase()
+  if (s.endsWith('?')) return true
+  if (s.split(/\s+/).length >= 4) return true
+  return /^(onde|cad[eê]|qual|quais|que livro|tem algum|temos|quero|queria|gostaria|me indica|indica|sugere|sugest|recomenda|algum livro|um livro|livro (que|de|sobre|com|para|pra))\b/.test(s)
+}
+
 export interface Indicacoes {
   /** true = era para achar um livro de casa, não uma indicação */
   procura: boolean
@@ -17,7 +25,10 @@ export interface Indicacoes {
   paraConhecer: { titulo: string; autor: string; motivo: string; achado: Achado }[]
 }
 
-const chave = (t: string) => normalizar(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const chave = (t: string) =>
+  normalizar(t)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
 
 /** O livro sugerido está mesmo nesta lista? Mesmo sobrenome de autor e título que bate (inteiro, antes dos dois-pontos ou depois). */
 function conferir(titulo: string, autor: string, lista: Achado[]): Achado | null {

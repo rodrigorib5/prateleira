@@ -1,9 +1,10 @@
 import { Camera, Lightbulb, Mic, ScanBarcode, Search, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { Indicar } from '../componentes/Indicar'
 import { SinalSincronia } from '../componentes/SinalSincronia'
+import { parecePergunta } from '../lib/indicar'
 import { lerAcervo, type Acervo as Dados, type Ficha, type Pessoas } from '../lib/ganchos'
 import { isbn13, normalizar, plural } from '../lib/texto'
 import type { Lugar } from '../lib/tipos'
@@ -22,7 +23,10 @@ const ORDENS: Record<Ordem, { rotulo: string; proxima: Ordem }> = {
 const SEMANA = 7 * 86_400_000
 
 /** "Silva" de "Ana Maria Silva": autor é ordenado pelo sobrenome. */
-const sobrenome = (f: Ficha) => normalizar(f.livro.autores[0] ?? '').split(' ').pop() || '\uffff'
+const sobrenome = (f: Ficha) =>
+  normalizar(f.livro.autores[0] ?? '')
+    .split(' ')
+    .pop() || '\uffff'
 
 interface Props {
   acervo: Dados
@@ -41,22 +45,31 @@ function texto(f: Ficha) {
 export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [ordem, setOrdem] = useState<Ordem>('recentes')
-  // aberta com ou sem pergunta pronta (a da busca que não achou nada)
-  const [indicando, setIndicando] = useState<{ pergunta?: string } | null>(null)
+  // pergunta enviada à IA pelo campo de busca (a resposta aparece acima da lista)
+  const [pergunta, setPergunta] = useState<string | null>(null)
+  const mudarBusca = (t: string) => {
+    setBusca(t)
+    setPergunta(null)
+  }
   const termo = useDeferredValue(busca)
 
   const indice = useMemo(() => new Map([...acervo.fichas, ...acervo.desejos].map((f) => [f.livro.id, texto(f)])), [acervo.fichas, acervo.desejos])
   const comodos = acervo.lugares.filter((l) => l.tipo === 'comodo').sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome))
 
+  /** Os livros que batem com o texto (sem os filtros). "onde está o hobbit" busca só "hobbit". */
+  const combinam = useCallback(
+    (texto: string, fichas: Ficha[]) => {
+      const partes = normalizar(semPergunta(texto)).split(/\s+/).filter(Boolean)
+      const isbn = isbn13(texto)
+      return fichas.filter((f) => (isbn ? f.livro.isbn === isbn : partes.every((p) => (indice.get(f.livro.id) ?? '').includes(p))))
+    },
+    [indice],
+  )
+  const contar = (texto: string) => combinam(texto, acervo.fichas).length
+
   const lista = useMemo(() => {
-    const partes = normalizar(termo).split(/\s+/).filter(Boolean)
-    const isbn = isbn13(termo)
     const agora = Date.now()
-    let r = (filtro === 'desejos' ? acervo.desejos : acervo.fichas).filter((f) => {
-      if (isbn) return f.livro.isbn === isbn
-      const t = indice.get(f.livro.id) ?? ''
-      return partes.every((p) => t.includes(p))
-    })
+    let r = combinam(termo, filtro === 'desejos' ? acervo.desejos : acervo.fichas)
     r = r.filter((f) => {
       if (filtro === 'todos' || filtro === 'desejos') return true
       if (filtro === 'novos') return agora - Date.parse(f.livro.created_at ?? '') < SEMANA
@@ -70,7 +83,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
     if (ordem === 'az') r = [...r].sort((a, b) => a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
     if (ordem === 'autor') r = [...r].sort((a, b) => sobrenome(a).localeCompare(sobrenome(b), 'pt-BR') || a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
     return r
-  }, [acervo.fichas, acervo.desejos, indice, termo, filtro, ordem])
+  }, [acervo.fichas, acervo.desejos, combinam, termo, filtro, ordem])
 
   const total = acervo.fichas.length
   const fora = acervo.fichas.filter((f) => f.emprestimo).length
@@ -99,27 +112,42 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
           <h1 className="text-[26px] leading-none font-semibold tracking-[-0.02em]">prateleira</h1>
           <SinalSincronia />
         </div>
-        <form role="search" onSubmit={(e) => e.preventDefault()} className="relative mt-2">
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            ;(document.activeElement as HTMLElement | null)?.blur()
+            const t = busca.trim()
+            // confirmar a busca: se nada no acervo bate, ou se é um pedido ("um livro de…", "onde está o livro que…"), pergunta à IA
+            if (t.length >= 3 && !isbn13(t) && (lista.length === 0 || semPergunta(t).split(/\s+/).length >= 4 || t.endsWith('?'))) setPergunta(t)
+          }}
+          className="relative mt-2"
+        >
           <Search size={22} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-tinta-2" />
           <input
             type="search"
             enterKeyHint="search"
             value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="título, autor, isbn ou com quem"
+            onChange={(e) => mudarBusca(e.target.value)}
+            placeholder="título, autor ou uma pergunta"
             aria-label="Buscar no acervo"
             className="h-14 w-full bg-papel pr-12 pl-12 text-[18px] text-tinta ring-1 ring-bloco-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1 [&::-webkit-search-cancel-button]:hidden"
           />
           {busca ? (
-            <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center text-tinta-2">
+            <button type="button" onClick={() => mudarBusca('')} aria-label="Limpar busca" className="absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center text-tinta-2">
               <X size={20} />
             </button>
           ) : (
-            <BuscaPorVoz onOuvir={setBusca} />
+            <BuscaPorVoz
+              onOuvir={(t, final) => {
+                mudarBusca(t)
+                // terminou de falar: o que não é só um título vai para a IA ("um livro de fantasia", "onde está o da bruxa má")
+                if (final && parecePergunta(t) && contar(t) === 0) setPergunta(t)
+              }}
+            />
           )}
         </form>
-        <div className="mt-3 flex items-center justify-between gap-2">
-        <p className="text-[14px] text-bloco-tinta/80">
+        <p className="mt-3 text-[14px] text-bloco-tinta/80">
           {plural(total, 'livro', 'livros')}
           {fora > 0 && (
             <>
@@ -129,10 +157,6 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
           )}
           {lendo > 0 && ` · ${lendo} lendo`}
         </p>
-          <button type="button" onClick={() => setIndicando({})} className="-my-2 flex h-10 shrink-0 items-center gap-1.5 text-[14px] font-medium text-bloco-tinta underline underline-offset-4">
-            <Lightbulb size={16} aria-hidden="true" /> perguntar
-          </button>
-        </div>
       </header>
 
       {total + acervo.desejos.length > 0 && (
@@ -144,9 +168,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
                 type="button"
                 aria-pressed={filtro === f.id}
                 onClick={() => setFiltro(f.id)}
-                className={`h-9 shrink-0 px-3 text-[15px] whitespace-nowrap transition-colors ${
-                  filtro === f.id ? 'bg-tinta font-medium text-papel' : 'text-tinta ring-1 ring-tinta/20 ring-inset'
-                }`}
+                className={`h-9 shrink-0 px-3 text-[15px] whitespace-nowrap transition-colors ${filtro === f.id ? 'bg-tinta font-medium text-papel' : 'text-tinta ring-1 ring-tinta/20 ring-inset'}`}
               >
                 {f.rotulo}
               </button>
@@ -155,24 +177,43 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
         </div>
       )}
 
-      <Indicar aberta={!!indicando} inicial={indicando?.pergunta} onFechar={() => setIndicando(null)} acervo={acervo} pessoas={pessoas} onAbrir={onAbrir} recarregar={lerAcervo} />
-
       <main className="px-4 pt-4 pb-8">
         {total + acervo.desejos.length === 0 ? (
           <Vazio onCadastrar={onCadastrar} />
         ) : (
           <>
-            <div className="mb-4 flex items-baseline justify-between gap-3">
-              <p className="text-[14px] text-tinta-2" role="status">
-                {buscando ? `${plural(lista.length, 'livro', 'livros')} para “${termo.trim()}”` : plural(lista.length, 'livro', 'livros')}
-              </p>
-              <button type="button" onClick={() => setOrdem(ORDENS[ordem].proxima)} className="-my-2 h-10 px-1 text-[14px] font-medium underline underline-offset-4">
-                {ORDENS[ordem].rotulo}
-              </button>
-            </div>
+            {pergunta ? (
+              <Indicar key={pergunta} pergunta={pergunta} acervo={acervo} pessoas={pessoas} onAbrir={onAbrir} onFechar={() => setPergunta(null)} recarregar={lerAcervo} />
+            ) : (
+              buscando &&
+              !isbn13(termo) &&
+              termo.trim().length >= 3 &&
+              (termo.trim().split(/\s+/).length >= 2 || lista.length === 0) && (
+                <button
+                  type="button"
+                  onClick={() => setPergunta(termo.trim())}
+                  className="mb-4 flex min-h-12 w-full items-center gap-2 bg-tinta px-4 py-2 text-left text-[16px] font-medium text-papel"
+                >
+                  <Lightbulb size={19} aria-hidden="true" className="shrink-0" />
+                  <span className="min-w-0">
+                    perguntar à prateleira: <span className="font-semibold">“{termo.trim().slice(0, 60)}”</span>
+                  </span>
+                </button>
+              )
+            )}
+            {!(pergunta && lista.length === 0) && (
+              <div className="mb-4 flex items-baseline justify-between gap-3">
+                <p className="text-[14px] text-tinta-2" role="status">
+                  {buscando ? `${plural(lista.length, 'livro', 'livros')} para “${termo.trim()}”` : plural(lista.length, 'livro', 'livros')}
+                </p>
+                <button type="button" onClick={() => setOrdem(ORDENS[ordem].proxima)} className="-my-2 h-10 px-1 text-[14px] font-medium underline underline-offset-4">
+                  {ORDENS[ordem].rotulo}
+                </button>
+              </div>
+            )}
 
             {lista.length === 0 ? (
-              <NaoAchou termo={termo.trim()} onCadastrar={onCadastrar} onPerguntar={(t) => setIndicando({ pergunta: t })} />
+              !pergunta && <NaoAchou termo={termo.trim()} onCadastrar={onCadastrar} />
             ) : (
               <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4">
                 {lista.map((f) => (
@@ -199,7 +240,8 @@ type Reconhecimento = {
   start: () => void
   stop: () => void
 }
-const Reconhecedor = (globalThis as { SpeechRecognition?: new () => Reconhecimento; webkitSpeechRecognition?: new () => Reconhecimento }).SpeechRecognition ??
+const Reconhecedor =
+  (globalThis as { SpeechRecognition?: new () => Reconhecimento; webkitSpeechRecognition?: new () => Reconhecimento }).SpeechRecognition ??
   (globalThis as { webkitSpeechRecognition?: new () => Reconhecimento }).webkitSpeechRecognition
 
 /** "onde está o jardim secreto?" → "jardim secreto" */
@@ -210,7 +252,7 @@ const semPergunta = (t: string) =>
     .trim()
 
 /** Microfone na busca: fala o título ou "onde está…" e a busca se preenche. Some se o navegador não tem reconhecimento de voz. */
-function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string) => void }) {
+function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string, final: boolean) => void }) {
   const [ouvindo, setOuvindo] = useState(false)
   const rec = useRef<Reconhecimento | null>(null)
   if (!Reconhecedor) return null
@@ -222,7 +264,7 @@ function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string) => void }) {
     r.maxAlternatives = 1
     r.onresult = (e) => {
       const ultimo = e.results[e.results.length - 1]
-      onOuvir(semPergunta(ultimo[0].transcript))
+      onOuvir(ultimo[0].transcript.trim(), ultimo.isFinal)
     }
     r.onend = () => setOuvindo(false)
     r.onerror = () => setOuvindo(false)
@@ -256,9 +298,7 @@ function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onA
     <button type="button" onClick={() => onAbrir(livro.id)} className="group block w-full text-left">
       <div className={`relative ${emprestimo ? 'outline-2 outline-offset-2 outline-fora outline-dashed' : ''}`}>
         <Capa livro={livro} className={`transition-transform group-active:scale-[0.97] ${emprestimo ? 'opacity-40' : ''}`} />
-        {emprestimo && (
-          <span className="absolute inset-x-0 bottom-0 truncate bg-fora px-1.5 py-0.5 text-[12px] font-semibold text-[#121212]">com {emprestimo.pessoa.split(' ')[0].toLowerCase()}</span>
-        )}
+        {emprestimo && <span className="absolute inset-x-0 bottom-0 truncate bg-fora px-1.5 py-0.5 text-[12px] font-semibold text-[#121212]">com {emprestimo.pessoa.split(' ')[0].toLowerCase()}</span>}
         {lendo.length > 0 && (
           <span className="absolute top-1 left-1 flex gap-0.5" aria-label={`${lendo.map((l) => pessoas.nome(l.slot)).join(' e ')} lendo`}>
             {lendo.map((l) => (
@@ -301,19 +341,14 @@ function Vazio({ onCadastrar }: { onCadastrar: Props['onCadastrar'] }) {
   )
 }
 
-function NaoAchou({ termo, onCadastrar, onPerguntar }: { termo: string; onCadastrar: Props['onCadastrar']; onPerguntar: (t: string) => void }) {
+function NaoAchou({ termo, onCadastrar }: { termo: string; onCadastrar: Props['onCadastrar'] }) {
   const isbn = isbn13(termo)
   return (
     <div className="border-t-2 border-tinta pt-4">
       <p className="text-[22px] leading-tight font-semibold">não está no acervo.</p>
       <p className="mt-1 text-[15px] text-tinta-2">{termo ? 'Confira a grafia, ou cadastre agora.' : 'Nenhum livro neste filtro.'}</p>
-      {termo && !isbn && termo.split(/\s+/).length >= 2 && (
-        <button type="button" onClick={() => onPerguntar(termo)} className="mt-4 flex min-h-12 items-center gap-2 bg-tinta px-4 py-2 text-left text-[16px] font-medium text-papel">
-          <Lightbulb size={19} aria-hidden="true" className="shrink-0" /> perguntar à prateleira: “{termo.slice(0, 40)}”
-        </button>
-      )}
       {termo && (
-        <button type="button" onClick={() => onCadastrar('busca', termo)} className="mt-2 flex h-12 items-center gap-2 px-4 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+        <button type="button" onClick={() => onCadastrar('busca', termo)} className="mt-4 flex h-12 items-center gap-2 bg-tinta px-4 text-[16px] font-medium text-papel">
           <Search size={19} aria-hidden="true" /> {isbn ? 'cadastrar este isbn' : `buscar “${termo.slice(0, 24)}” para cadastrar`}
         </button>
       )}
