@@ -442,6 +442,8 @@ export interface LidoPelaIA {
   traducao: string[]
   generos: string[]
   editora: string | null
+  colecao: string | null
+  volume: number | null
   isbn: string | null
   caixa: number[] | null
   /** sinopse impressa na contracapa ou orelha, quando a foto mostra uma */
@@ -475,6 +477,8 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
       traducao: data.traducao ?? [],
       generos: soDaLista(data.generos),
       editora: data.editora,
+      colecao: data.colecao || null,
+      volume: data.volume ?? null,
       isbn: isbn13(data.isbn ?? ''),
       caixa: data.caixa ?? null,
       sinopse: resumir(data.texto_apresentacao),

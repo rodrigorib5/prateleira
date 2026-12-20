@@ -57,7 +57,7 @@ export function Nos({ acervo, pessoas, email, onAbrir }: Props) {
 
   function exportar() {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const cab = ['título', 'subtítulo', 'autoria', 'tradução', 'gênero', 'editora', 'ano', 'páginas', 'isbn', 'cômodo', 'estante', 'prateleira', 'com quem está', 'desde', 'cadastrado em', ...[1, 2].map((s) => `leitura ${pessoas.nome(s as Slot)}`)]
+    const cab = ['título', 'subtítulo', 'autoria', 'tradução', 'gênero', 'editora', 'coleção', 'volume', 'ano', 'páginas', 'isbn', 'cômodo', 'estante', 'prateleira', 'com quem está', 'desde', 'cadastrado em', ...[1, 2].map((s) => `leitura ${pessoas.nome(s as Slot)}`)]
     const linhas = acervo.fichas.map((f) => {
       const l = f.livro
       const [c, e, p] = [0, 1, 2].map((i) => f.caminho[i]?.nome ?? '')
@@ -65,7 +65,7 @@ export function Nos({ acervo, pessoas, email, onAbrir }: Props) {
         const x = f.leituras.find((y) => y.slot === s)
         return [x?.status, x?.estrelas && `${x.estrelas}/5`].filter(Boolean).join(' ')
       })
-      return [l.titulo, l.subtitulo, l.autores.join('; '), (l.traducao ?? []).join('; '), (l.generos ?? []).join('; '), l.editora, l.ano, l.paginas, l.isbn, c, e, p, f.emprestimo?.pessoa, f.emprestimo?.emprestado_em, l.created_at && diaLocal(l.created_at), ...lei].map(esc).join(',')
+      return [l.titulo, l.subtitulo, l.autores.join('; '), (l.traducao ?? []).join('; '), (l.generos ?? []).join('; '), l.editora, l.colecao, l.volume, l.ano, l.paginas, l.isbn, c, e, p, f.emprestimo?.pessoa, f.emprestimo?.emprestado_em, l.created_at && diaLocal(l.created_at), ...lei].map(esc).join(',')
     })
     const blob = new Blob(['\ufeff' + [cab.map(esc).join(','), ...linhas].join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')

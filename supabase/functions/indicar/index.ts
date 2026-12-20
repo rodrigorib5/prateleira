@@ -118,7 +118,7 @@ Deno.serve(async (req) => {
   // acervo curto e limpo: só o que importa para indicar
   const acervo = (Array.isArray(corpo.acervo) ? corpo.acervo : []).slice(0, 2000).map((x) => ({
     i: Number(x.i),
-    t: String(x.t ?? "").slice(0, 120),
+    t: String(x.t ?? "").slice(0, 200),
     ...(x.a ? { a: String(x.a).slice(0, 80) } : {}),
     ...(x.r ? { r: String(x.r).slice(0, 200) } : {}),
     ...(Array.isArray(x.g) && x.g.length ? { g: x.g.filter((g) => (GENEROS as readonly string[]).includes(g)).slice(0, 3) } : {}),

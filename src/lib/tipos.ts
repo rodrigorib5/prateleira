@@ -32,6 +32,10 @@ export interface Livro extends Carimbo {
   /** até 3 gêneros da lista fixa (lib/generos.ts) */
   generos?: string[]
   editora: string | null
+  /** coleção ou série a que o livro pertence (ex.: "Harry Potter") */
+  colecao?: string | null
+  /** número do volume na coleção */
+  volume?: number | null
   ano: number | null
   paginas: number | null
   altura_cm: number | null

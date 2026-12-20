@@ -1,9 +1,11 @@
-import { Camera, Lightbulb, Mic, ScanBarcode, Search, X } from 'lucide-react'
+import { Camera, Lightbulb, Mic, ScanBarcode, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
+import { Folha } from '../componentes/Folha'
 import { Indicar } from '../componentes/Indicar'
 import { SinalSincronia } from '../componentes/SinalSincronia'
+import { agruparColecoes, porVolume, rotuloCurtoColecao } from '../lib/colecoes'
 import { parecePergunta } from '../lib/indicar'
 import { lerAcervo, type Acervo as Dados, type Ficha, type Pessoas } from '../lib/ganchos'
 import { isbn13, normalizar, plural } from '../lib/texto'
@@ -11,7 +13,7 @@ import type { Lugar } from '../lib/tipos'
 
 export type ModoCadastro = 'codigo' | 'foto' | 'estante' | 'busca' | 'manual'
 
-type Filtro = 'todos' | 'novos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | 'desejos' | `comodo:${string}` | `genero:${string}`
+type Filtro = 'todos' | 'novos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | 'desejos' | 'colecoes' | `comodo:${string}` | `genero:${string}`
 type Ordem = 'recentes' | 'az' | 'autor'
 
 const ORDENS: Record<Ordem, { rotulo: string; proxima: Ordem }> = {
@@ -21,6 +23,26 @@ const ORDENS: Record<Ordem, { rotulo: string; proxima: Ordem }> = {
 }
 
 const SEMANA = 7 * 86_400_000
+
+/** O livro entra no filtro? */
+function passa(f: Ficha, filtro: Filtro, agora: number) {
+  if (filtro === 'todos' || filtro === 'desejos') return true
+  if (filtro === 'novos') return agora - Date.parse(f.livro.created_at ?? '') < SEMANA
+  if (filtro === 'emprestados') return !!f.emprestimo
+  if (filtro === 'colecoes') return !!f.livro.colecao?.trim()
+  if (filtro === 'sem-lugar') return !f.caminho.length
+  if (filtro.startsWith('comodo:')) return f.caminho[0]?.id === filtro.slice(7)
+  if (filtro.startsWith('genero:')) return !!f.livro.generos?.includes(filtro.slice(7))
+  const st = filtro === 'lidos' ? 'lido' : filtro
+  return f.leituras.some((l) => l.status === st)
+}
+
+/** Na ordem A–Z, os volumes de uma coleção ficam juntos e em ordem, no lugar do nome da coleção. */
+const ordemAZ = (a: Ficha, b: Ficha) => {
+  const ca = a.livro.colecao?.trim() || a.livro.titulo
+  const cb = b.livro.colecao?.trim() || b.livro.titulo
+  return ca.localeCompare(cb, 'pt-BR') || (a.livro.colecao && b.livro.colecao ? porVolume(a, b) : a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
+}
 
 /** "Silva" de "Ana Maria Silva": autor é ordenado pelo sobrenome. */
 const sobrenome = (f: Ficha) =>
@@ -39,7 +61,7 @@ interface Props {
 
 function texto(f: Ficha) {
   const l = f.livro
-  return normalizar([l.titulo, l.subtitulo, l.autores.join(' '), (l.generos ?? []).join(' '), l.editora, l.isbn, f.emprestimo?.pessoa].filter(Boolean).join(' '))
+  return normalizar([l.titulo, l.subtitulo, l.colecao, l.autores.join(' '), (l.generos ?? []).join(' '), l.editora, l.isbn, f.emprestimo?.pessoa].filter(Boolean).join(' '))
 }
 
 export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar }: Props) {
@@ -70,18 +92,9 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
   const lista = useMemo(() => {
     const agora = Date.now()
     let r = combinam(termo, filtro === 'desejos' ? acervo.desejos : acervo.fichas)
-    r = r.filter((f) => {
-      if (filtro === 'todos' || filtro === 'desejos') return true
-      if (filtro === 'novos') return agora - Date.parse(f.livro.created_at ?? '') < SEMANA
-      if (filtro === 'emprestados') return !!f.emprestimo
-      if (filtro === 'sem-lugar') return !f.caminho.length
-      if (filtro.startsWith('comodo:')) return f.caminho[0]?.id === filtro.slice(7)
-      if (filtro.startsWith('genero:')) return !!f.livro.generos?.includes(filtro.slice(7))
-      const st = filtro === 'lidos' ? 'lido' : filtro
-      return f.leituras.some((l) => l.status === st)
-    })
-    if (ordem === 'az') r = [...r].sort((a, b) => a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
-    if (ordem === 'autor') r = [...r].sort((a, b) => sobrenome(a).localeCompare(sobrenome(b), 'pt-BR') || a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
+    r = r.filter((f) => passa(f, filtro, agora))
+    if (ordem === 'az') r = [...r].sort(ordemAZ)
+    if (ordem === 'autor') r = [...r].sort((a, b) => sobrenome(a).localeCompare(sobrenome(b), 'pt-BR') || ordemAZ(a, b))
     return r
   }, [acervo.fichas, acervo.desejos, combinam, termo, filtro, ordem])
 
@@ -90,20 +103,46 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
   const lendo = acervo.fichas.filter((f) => f.leituras.some((l) => l.status === 'lendo')).length
   const novos = acervo.fichas.filter((f) => Date.now() - Date.parse(f.livro.created_at ?? '') < SEMANA).length
   const buscando = termo.trim().length > 0
+  const [filtrando, setFiltrando] = useState(false)
+  const nColecoes = useMemo(() => agruparColecoes(acervo.fichas).length, [acervo.fichas])
+  // no filtro "coleções", cada coleção aparece como um grupo, com os volumes em ordem
+  const grupos = useMemo(() => (filtro === 'colecoes' ? agruparColecoes(lista) : null), [filtro, lista])
 
-  const filtros: { id: Filtro; rotulo: string }[] = [
+  // filtros separados por assunto (na folha "filtrar"); na fileira ficam só os mais usados
+  const contarFiltro = (id: Filtro) => (id === 'desejos' ? acervo.desejos.length : acervo.fichas.filter((f) => passa(f, id, Date.now())).length)
+  const grupoFiltros: { titulo: string; itens: { id: Filtro; rotulo: string }[] }[] = [
+    {
+      titulo: 'leitura',
+      itens: [
+        { id: 'lendo' as Filtro, rotulo: 'lendo' },
+        { id: 'quero' as Filtro, rotulo: 'quero ler' },
+        { id: 'lidos' as Filtro, rotulo: 'lidos' },
+      ],
+    },
+    {
+      titulo: 'onde está',
+      itens: [
+        ...comodos.map((c: Lugar) => ({ id: `comodo:${c.id}` as Filtro, rotulo: c.nome.toLowerCase() })),
+        { id: 'emprestados' as Filtro, rotulo: 'emprestados' },
+        { id: 'sem-lugar' as Filtro, rotulo: 'sem lugar' },
+      ],
+    },
+    { titulo: 'gênero', itens: [...contagemGeneros(acervo.fichas)].map(([g]) => ({ id: `genero:${g}` as Filtro, rotulo: g })) },
+    {
+      titulo: 'outros',
+      itens: [
+        ...(novos ? [{ id: 'novos' as Filtro, rotulo: 'novos da semana' }] : []),
+        ...(nColecoes ? [{ id: 'colecoes' as Filtro, rotulo: 'coleções' }] : []),
+        ...(acervo.desejos.length ? [{ id: 'desejos' as Filtro, rotulo: 'quero ter' }] : []),
+      ],
+    },
+  ].filter((g) => g.itens.length)
+  const rapidos: { id: Filtro; rotulo: string }[] = [
     { id: 'todos', rotulo: 'todos' },
-    ...(novos ? [{ id: 'novos' as Filtro, rotulo: `novos da semana (${novos})` }] : []),
-    { id: 'emprestados', rotulo: 'emprestados' },
     { id: 'lendo', rotulo: 'lendo' },
-    { id: 'quero', rotulo: 'quero ler' },
-    { id: 'lidos', rotulo: 'lidos' },
-    ...comodos.map((c: Lugar) => ({ id: `comodo:${c.id}` as Filtro, rotulo: c.nome.toLowerCase() })),
-    { id: 'sem-lugar', rotulo: 'sem lugar' },
-    // os gêneros que mais aparecem no acervo
-    ...[...contagemGeneros(acervo.fichas)].slice(0, 8).map(([g]) => ({ id: `genero:${g}` as Filtro, rotulo: g })),
-    ...(acervo.desejos.length ? [{ id: 'desejos' as Filtro, rotulo: `quero ter (${acervo.desejos.length})` }] : []),
+    { id: 'emprestados', rotulo: 'emprestados' },
   ]
+  const escolhido = rapidos.some((r) => r.id === filtro) ? null : grupoFiltros.flatMap((g) => g.itens).find((i) => i.id === filtro)
 
   return (
     <>
@@ -161,21 +200,76 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
 
       {total + acervo.desejos.length > 0 && (
         <div className="sticky top-0 z-10 border-b border-filete bg-papel">
-          <div className="sem-barra flex gap-1.5 overflow-x-auto px-4 py-2.5" role="toolbar" aria-label="Filtrar">
-            {filtros.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={filtro === f.id}
-                onClick={() => setFiltro(f.id)}
-                className={`h-9 shrink-0 px-3 text-[15px] whitespace-nowrap transition-colors ${filtro === f.id ? 'bg-tinta font-medium text-papel' : 'text-tinta ring-1 ring-tinta/20 ring-inset'}`}
-              >
-                {f.rotulo}
-              </button>
-            ))}
+          <div className="flex items-center">
+            <div className="sem-barra flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-2.5 pl-4" role="toolbar" aria-label="Filtrar">
+              {escolhido && (
+                <button
+                  type="button"
+                  aria-label={`Tirar o filtro ${escolhido.rotulo}`}
+                  onClick={() => setFiltro('todos')}
+                  className={`h-9 shrink-0 px-3 text-[15px] whitespace-nowrap transition-colors flex items-center gap-1 bg-tinta pr-2 font-medium text-papel`}
+                >
+                  {escolhido.rotulo} <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            {rapidos.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filtro === f.id}
+                  onClick={() => setFiltro(f.id)}
+                  className={`h-9 shrink-0 px-3 text-[15px] whitespace-nowrap transition-colors ${filtro === f.id ? 'bg-tinta font-medium text-papel' : 'text-tinta ring-1 ring-tinta/20 ring-inset'}`}
+                >
+                  {f.rotulo}
+                </button>
+              ))}
+              </div>
+            <button type="button" onClick={() => setFiltrando(true)} className="flex h-14 shrink-0 items-center gap-1.5 border-l border-filete px-4 text-[15px] font-medium">
+              <SlidersHorizontal size={17} aria-hidden="true" /> filtrar
+            </button>
           </div>
         </div>
       )}
+
+      <Folha aberta={filtrando} titulo="filtrar" onFechar={() => setFiltrando(false)}>
+        {filtrando && (
+          <div className="space-y-5 pb-2">
+            {grupoFiltros.map((g) => (
+              <section key={g.titulo} aria-label={g.titulo}>
+                <h3 className="mb-2 text-[13px] font-semibold text-tinta-2">{g.titulo}</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {g.itens.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      aria-pressed={filtro === f.id}
+                      onClick={() => {
+                        setFiltro(f.id)
+                        setFiltrando(false)
+                      }}
+                      className={`min-h-10 px-3 text-[15px] ${filtro === f.id ? 'bg-tinta font-medium text-papel' : 'ring-1 ring-tinta/20 ring-inset'}`}
+                    >
+                      {f.rotulo} <span className={filtro === f.id ? 'text-papel/70' : 'text-tinta-2'}>{contarFiltro(f.id)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {filtro !== 'todos' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltro('todos')
+                  setFiltrando(false)
+                }}
+                className="h-11 text-[15px] font-medium underline underline-offset-4"
+              >
+                ver todos de novo
+              </button>
+            )}
+          </div>
+        )}
+      </Folha>
 
       <main className="px-4 pt-4 pb-8">
         {total + acervo.desejos.length === 0 ? (
@@ -214,14 +308,20 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
 
             {lista.length === 0 ? (
               !pergunta && <NaoAchou termo={termo.trim()} onCadastrar={onCadastrar} />
-            ) : (
-              <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4">
-                {lista.map((f) => (
-                  <li key={f.livro.id} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 260px' }}>
-                    <Item ficha={f} pessoas={pessoas} onAbrir={onAbrir} />
-                  </li>
+            ) : grupos ? (
+              <div className="space-y-8">
+                {grupos.map((g) => (
+                  <section key={g.chave} aria-label={`Coleção ${g.nome}`}>
+                    <h3 className="mb-3 flex items-baseline justify-between gap-2 border-t-2 border-tinta pt-2">
+                      <span className="text-[19px] leading-tight font-semibold">{g.nome}</span>
+                      <span className="shrink-0 text-[14px] text-tinta-2">{plural(g.livros.length, 'livro', 'livros')}</span>
+                    </h3>
+                    <Grade fichas={g.livros} pessoas={pessoas} onAbrir={onAbrir} soVolume />
+                  </section>
                 ))}
-              </ul>
+              </div>
+            ) : (
+              <Grade fichas={lista} pessoas={pessoas} onAbrir={onAbrir} />
             )}
           </>
         )}
@@ -291,7 +391,19 @@ function contagemGeneros(fichas: Ficha[]) {
   return [...n].sort((a, b) => b[1] - a[1])
 }
 
-function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void }) {
+function Grade({ fichas, pessoas, onAbrir, soVolume }: { fichas: Ficha[]; pessoas: Pessoas; onAbrir: (id: string) => void; soVolume?: boolean }) {
+  return (
+    <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4">
+      {fichas.map((f) => (
+        <li key={f.livro.id} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 260px' }}>
+          <Item ficha={f} pessoas={pessoas} onAbrir={onAbrir} soVolume={soVolume} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Item({ ficha, pessoas, onAbrir, soVolume }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void; soVolume?: boolean }) {
   const { livro, emprestimo, leituras } = ficha
   const lendo = leituras.filter((l) => l.status === 'lendo')
   return (
@@ -309,6 +421,7 @@ function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onA
         {livro._pendente ? <span className="absolute top-1 right-1 h-2.5 w-2.5 border border-dashed border-tinta bg-papel" title="ainda não enviado" /> : null}
       </div>
       <p className="mt-2 line-clamp-2 text-[14px] leading-tight font-medium">{livro.titulo}</p>
+      {livro.colecao && (soVolume ? livro.volume != null : true) && <p className="mt-0.5 truncate text-[12px] font-semibold">{soVolume ? `vol. ${livro.volume}` : rotuloCurtoColecao(livro)}</p>}
       <p className="mt-0.5 truncate text-[12px] text-tinta-2">{livro.autores[0] ?? '—'}</p>
       {livro.editora && <p className="truncate text-[12px] text-tinta-2/80">{livro.editora}</p>}
       {livro.desejo ? <p className="text-[12px] font-medium text-tinta-2">quero ter</p> : !emprestimo && <Endereco caminho={ficha.caminho} compacto className="text-[12px] text-tinta-2" />}

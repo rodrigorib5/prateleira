@@ -121,7 +121,7 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
         <BarraInferior aba={aba} setAba={setAba} onCadastrar={() => cadastrar('codigo')} emprestados={emprestados} />
       </div>
       {cadastro && <Cadastrar acervo={acervo} modoInicial={cadastro.modo} termoInicial={cadastro.termo} onFechar={() => setCadastro(null)} onAbrir={abrir} />}
-      {livro && <Livro key={livro} id={livro} acervo={acervo} pessoas={pessoas} onFechar={() => setLivro(null)} />}
+      {livro && <Livro key={livro} id={livro} acervo={acervo} pessoas={pessoas} onFechar={() => setLivro(null)} onAbrir={abrir} />}
     </div>
   )
 }

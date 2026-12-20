@@ -85,7 +85,8 @@ export async function pedirIndicacao(pedido: string, acervo: Acervo, slot: Slot 
     const minha = f.leituras.find((l) => l.slot === slot)
     return {
       i,
-      t: f.livro.titulo,
+      // a coleção vai junto do título: "Harry Potter e a pedra filosofal (Harry Potter, vol. 1)"
+      t: f.livro.colecao ? `${f.livro.titulo} (${f.livro.colecao}${f.livro.volume != null ? `, vol. ${f.livro.volume}` : ''})` : f.livro.titulo,
       ...(f.livro.autores[0] ? { a: f.livro.autores.slice(0, 2).join(', ') } : {}),
       ...(f.livro.generos?.length ? { g: f.livro.generos } : {}),
       // o começo do resumo ajuda a achar "o livro da bruxa má" mesmo que a IA não conheça a obra

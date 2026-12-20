@@ -6,6 +6,7 @@ import { EscolherLugar } from '../componentes/EscolherLugar'
 import { Folha } from '../componentes/Folha'
 import { FormLivro } from '../componentes/FormLivro'
 import { chegouEmCasa, completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
+import { mesmaColecao, nomesDeColecoes, rotuloColecao } from '../lib/colecoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
 import { dataCurta, diaLocal, haQuanto, linkCobranca } from '../lib/texto'
@@ -16,9 +17,11 @@ interface Props {
   acervo: Acervo
   pessoas: Pessoas
   onFechar: () => void
+  /** abre outro livro (os volumes da mesma coleção) */
+  onAbrir?: (id: string) => void
 }
 
-export function Livro({ id, acervo, pessoas, onFechar }: Props) {
+export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
   const ficha = acervo.porId.get(id)
   const [editando, setEditando] = useState(false)
   const [movendo, setMovendo] = useState(false)
@@ -48,6 +51,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
   const { livro, emprestimo, caminho } = ficha
   const historico = acervo.emprestimos.filter((e) => e.livro_id === id && e.devolvido_em).sort((a, b) => b.emprestado_em.localeCompare(a.emprestado_em))
   const leituraDe = (s: Slot) => ficha.leituras.find((l) => l.slot === s)
+  const colecao = mesmaColecao(acervo, livro.colecao)
   // quem cadastrou: linha ainda só no aparelho não tem created_by, então foi quem está aqui
   const cadastrou = !livro.created_by || livro.created_by === pessoas.eu?.user_id ? pessoas.eu : pessoas.outro?.user_id === livro.created_by ? pessoas.outro : undefined
   const slots = [pessoas.eu?.slot, pessoas.outro?.slot].filter((s): s is Slot => !!s)
@@ -100,6 +104,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
           <div className="min-w-0 flex-1">
             <h1 className="text-[26px] leading-[1.05] font-semibold tracking-[-0.015em] [overflow-wrap:anywhere]">{livro.titulo}</h1>
             {livro.subtitulo && <p className="mt-1 text-[16px] leading-snug text-tinta-2">{livro.subtitulo}</p>}
+            {livro.colecao && <p className="mt-1 text-[14px] font-semibold">{rotuloColecao(livro)}</p>}
             <p className="mt-2 text-[16px]">{livro.autores.join(', ') || 'autoria não informada'}</p>
             {!!livro.traducao?.length && <p className="mt-0.5 text-[14px] text-tinta-2">tradução de {livro.traducao.join(', ')}</p>}
             {livro.editora && <p className="mt-0.5 text-[14px] text-tinta-2">editora {livro.editora}</p>}
@@ -189,6 +194,52 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
           )}
         </section>}
 
+        {colecao.length > 1 && (
+          <section aria-labelledby="t-colecao" className="mt-8">
+            <h2 id="t-colecao" className="border-t-2 border-tinta pt-3 text-[22px] leading-none font-semibold">
+              nesta coleção
+            </h2>
+            <p className="mt-1 text-[14px] text-tinta-2">
+              {livro.colecao} · {colecao.length} livros
+            </p>
+            <ul className="mt-1 divide-y divide-filete">
+              {colecao.map((f) => {
+                const este = f.livro.id === id
+                const conteudo = (
+                  <>
+                    <Capa livro={f.livro} className="w-11 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-[16px] leading-tight ${este ? 'font-semibold' : 'font-medium'}`}>
+                        {f.livro.volume != null && <span className="text-tinta-2">{f.livro.volume}. </span>}
+                        {f.livro.titulo}
+                        {este && <span className="font-normal text-tinta-2"> (este)</span>}
+                      </span>
+                      {f.livro.desejo ? (
+                        <span className="mt-0.5 block text-[13px] font-medium text-tinta-2">quero ter</span>
+                      ) : f.emprestimo ? (
+                        <span className="mt-0.5 block text-[13px] font-semibold text-fora-tinta">com {f.emprestimo.pessoa.toLowerCase()}</span>
+                      ) : (
+                        <Endereco caminho={f.caminho} compacto className="mt-0.5 text-[13px] text-tinta-2" />
+                      )}
+                    </span>
+                  </>
+                )
+                return (
+                  <li key={f.livro.id}>
+                    {este || !onAbrir ? (
+                      <div className="flex items-center gap-3 py-2.5">{conteudo}</div>
+                    ) : (
+                      <button type="button" onClick={() => onAbrir(f.livro.id)} className="flex w-full items-center gap-3 py-2.5 text-left active:bg-folha">
+                        {conteudo}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+
         {/* Leitura de cada um */}
         <section aria-labelledby="t-leitura" className="mt-8">
           <h2 id="t-leitura" className="border-t-2 border-tinta pt-3 text-[22px] leading-none font-semibold">
@@ -261,6 +312,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
             lugares={acervo.lugares}
             rotuloSalvar="salvar"
             semLugar={!!livro.desejo}
+            colecoes={nomesDeColecoes(acervo)}
             onSalvar={(d, l, f) => {
               void salvarLivro({ ...livro, ...d, lugar_id: l, capa_foto: livro.capa_foto || !!f })
               if (f) void guardarFoto(id, f)

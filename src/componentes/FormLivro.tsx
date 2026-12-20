@@ -1,3 +1,4 @@
+import { grafiaDaCasa } from '../lib/colecoes'
 import { Camera, Loader2, MapPin, ScanText } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { lerCapaComIA } from '../lib/busca-livro'
@@ -10,7 +11,7 @@ import { CapaImagem } from './Capa'
 import { Endereco } from './Endereco'
 import { EscolherLugar } from './EscolherLugar'
 
-export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'traducao' | 'generos' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
+export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'traducao' | 'generos' | 'editora' | 'colecao' | 'volume' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
 
 interface Props {
   id: string
@@ -25,13 +26,15 @@ interface Props {
   rotuloCancelar?: string
   /** lista de desejos: o livro ainda não tem lugar na casa */
   semLugar?: boolean
+  /** coleções que já existem no acervo, para sugerir ao digitar */
+  colecoes?: string[]
 }
 
 const campo = 'h-12 w-full bg-folha px-3 text-[17px] ring-1 ring-tinta/25 outline-none focus:ring-2 focus:ring-v1'
 const rotulo = 'mb-1 block text-[13px] font-semibold text-tinta-2'
 
 /** Dados do exemplar: revisa o que foi encontrado (ou preenche à mão) e escolhe o lugar. */
-export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lugares, rotuloSalvar, onSalvar, onCancelar, rotuloCancelar, semLugar }: Props) {
+export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lugares, rotuloSalvar, onSalvar, onCancelar, rotuloCancelar, semLugar, colecoes }: Props) {
   const u = useId()
   const [d, setD] = useState({
     titulo: inicial.titulo,
@@ -40,6 +43,8 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
     traducao: (inicial.traducao ?? []).join(', '),
     generos: inicial.generos ?? [],
     editora: inicial.editora ?? '',
+    colecao: inicial.colecao ?? '',
+    volume: inicial.volume != null ? String(inicial.volume) : '',
     ano: inicial.ano ? String(inicial.ano) : '',
     paginas: inicial.paginas ? String(inicial.paginas) : '',
     isbn: inicial.isbn ?? '',
@@ -83,6 +88,8 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       traducao: atual.traducao.trim() || lido.traducao.join(', '),
       generos: atual.generos.length ? atual.generos : lido.generos,
       editora: atual.editora.trim() || lido.editora || '',
+      colecao: atual.colecao.trim() || lido.colecao || '',
+      volume: atual.volume.trim() || (lido.volume != null ? String(lido.volume) : ''),
       isbn: atual.isbn.trim() || lido.isbn || '',
     }))
     setLendoVerso(lido.sinopse ? '' : 'nada')
@@ -112,6 +119,8 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
           .slice(0, 6),
         generos: soDaLista(d.generos),
         editora: d.editora.trim() || null,
+        colecao: grafiaDaCasa(d.colecao.trim().replace(/\s+/g, ' '), colecoes ?? []).slice(0, 120) || null,
+        volume: d.colecao.trim() && /^\d{1,4}$/.test(d.volume.trim()) ? Number(d.volume.trim()) : null,
         ano: ano && ano >= 1400 && ano <= 2200 ? ano : null,
         paginas: paginas && paginas > 0 && paginas < 20000 ? paginas : null,
         isbn,
@@ -167,6 +176,25 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
               editora
             </label>
             <input id={`${u}-e`} value={d.editora} onChange={set('editora')} className={campo} />
+          </div>
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1">
+              <label htmlFor={`${u}-c`} className={rotulo}>
+                coleção ou série
+              </label>
+              <input id={`${u}-c`} list={`${u}-cl`} value={d.colecao} onChange={set('colecao')} placeholder="se fizer parte de uma" autoComplete="off" className={campo} />
+              <datalist id={`${u}-cl`}>
+                {(colecoes ?? []).map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+            <div className="w-20 shrink-0">
+              <label htmlFor={`${u}-v`} className={rotulo}>
+                volume
+              </label>
+              <input id={`${u}-v`} inputMode="numeric" maxLength={4} value={d.volume} onChange={set('volume')} placeholder="nº" className={campo} />
+            </div>
           </div>
         </div>
       </div>

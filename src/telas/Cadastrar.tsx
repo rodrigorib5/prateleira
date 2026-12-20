@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Capa, CapaImagem } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
+import { nomesDeColecoes } from '../lib/colecoes'
 import { FormLivro, type Rascunho } from '../componentes/FormLivro'
 import { Scanner } from '../componentes/Scanner'
 import { chegouEmCasa, novoId, salvarLivro } from '../lib/acoes'
@@ -296,6 +297,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
               lugares={acervo.lugares}
               rotuloSalvar={desejo ? 'pôr na lista de desejos' : 'salvar no acervo'}
               semLugar={desejo}
+              colecoes={nomesDeColecoes(acervo)}
               onSalvar={(d, l, f) => void gravar(etapa.id, d, l, f)}
               onCancelar={modo === 'manual' ? undefined : () => setEtapa({ tipo: 'procurar' })}
               rotuloCancelar={modo === 'codigo' ? 'ler outro' : 'voltar'}
@@ -498,8 +500,8 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       const lista = await porTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       const mesmo = oMesmoLivro(lido, lista)
       // a base de livros tem a grafia certa e o isbn; a capa completa o que faltar
-      if (mesmo) return onAchado({ ...deAchado(mesmo), autores: lido.autores.length ? lido.autores : mesmo.autores, traducao: lido.traducao, generos: mesmo.generos.length ? mesmo.generos : lido.generos, sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
-      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, traducao: lido.traducao, generos: lido.generos, editora: lido.editora, sinopse: lido.sinopse }, pequena)
+      if (mesmo) return onAchado({ ...deAchado(mesmo), autores: lido.autores.length ? lido.autores : mesmo.autores, traducao: lido.traducao, generos: mesmo.generos.length ? mesmo.generos : lido.generos, sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora, colecao: lido.colecao, volume: lido.volume }, pequena)
+      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, traducao: lido.traducao, generos: lido.generos, editora: lido.editora, colecao: lido.colecao, volume: lido.volume, sinopse: lido.sinopse }, pequena)
     }
     // 3) sem IA (sem internet ou limite do dia): lê o texto grande da capa no próprio celular
     setFase('lendo')

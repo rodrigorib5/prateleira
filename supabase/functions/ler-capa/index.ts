@@ -32,6 +32,8 @@ const ESQUEMA = {
     traducao: { type: "array", items: { type: "string" }, description: "nomes de quem traduziu, se impressos ('tradução de…'); senão vazio" },
     generos: GENERO,
     editora: { type: "string" },
+    colecao: { type: "string", description: "nome da coleção ou série, se a capa indicar (ex.: 'Harry Potter', 'As Crônicas de Nárnia'); senão vazio" },
+    volume: { type: "integer", description: "número do volume na coleção, se impresso (ex.: 'Volume 3', 'Livro 2'); senão 0" },
     isbn: { type: "string", description: "só se estiver legível na foto; senão vazio" },
     texto_apresentacao: {
       type: "string",
@@ -180,6 +182,8 @@ Deno.serve(async (req) => {
       traducao: nomes(d.traducao),
       generos: generos(d.generos),
       editora: limpa(d.editora, 120),
+      colecao: limpa(d.colecao, 120),
+      volume: Number.isInteger(d.volume) && d.volume > 0 && d.volume < 10000 ? d.volume : null,
       isbn: limpa(d.isbn, 20),
       texto_apresentacao: apresentacao || null,
       caixa: Array.isArray(d.caixa) && d.caixa.length === 4 && d.caixa.every((n: unknown) => Number.isFinite(n)) ? d.caixa.map((n: number) => Math.max(0, Math.min(1000, Math.round(n)))) : null,
