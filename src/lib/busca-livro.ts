@@ -1,3 +1,4 @@
+import { deCategorias, soDaLista } from './generos'
 import { supabase } from './supabase'
 import { isbn13, normalizar } from './texto'
 
@@ -13,10 +14,12 @@ export interface Achado {
   altura_cm: number | null
   capa_url: string | null
   sinopse: string | null
+  /** gêneros da lista fixa, traduzidos das categorias das bases */
+  generos: string[]
   fonte: 'brasilapi' | 'openlibrary' | 'google'
 }
 
-const OL_CAMPOS = 'key,title,subtitle,author_name,isbn,cover_i,first_publish_year,publisher,number_of_pages_median'
+const OL_CAMPOS = 'key,title,subtitle,author_name,isbn,cover_i,first_publish_year,publisher,number_of_pages_median,subject'
 
 interface DocOL {
   title: string
@@ -27,6 +30,7 @@ interface DocOL {
   first_publish_year?: number
   publisher?: string[]
   number_of_pages_median?: number
+  subject?: string[]
 }
 
 async function json<T>(url: string, ms = 9000): Promise<T | null> {
@@ -64,6 +68,7 @@ function deOL(doc: DocOL, isbn?: string): Achado {
     altura_cm: null,
     capa_url: capaOL(doc, i),
     sinopse: null,
+    generos: deCategorias(doc.subject?.slice(0, 30)),
     fonte: 'openlibrary',
   }
 }
@@ -78,11 +83,12 @@ interface VolumeGB {
   publishedDate?: string
   description?: string
   pageCount?: number
+  categories?: string[]
   industryIdentifiers?: { type: string; identifier: string }[]
   imageLinks?: { thumbnail?: string }
 }
 
-const GB_CAMPOS = 'items(volumeInfo(title,subtitle,authors,publisher,publishedDate,description,pageCount,industryIdentifiers,imageLinks/thumbnail))'
+const GB_CAMPOS = 'items(volumeInfo(title,subtitle,authors,publisher,publishedDate,description,pageCount,categories,industryIdentifiers,imageLinks/thumbnail))'
 
 /** Tira as marcas de HTML que o Google às vezes deixa na descrição. */
 const semHtml = (t: string) =>
@@ -109,6 +115,7 @@ function deGB(v: VolumeGB, isbn?: string | null): Achado | null {
     altura_cm: null,
     capa_url: v.imageLinks?.thumbnail?.replace('http://', 'https://') ?? null,
     sinopse: resumir(semHtml(v.description ?? '')),
+    generos: deCategorias(v.categories),
     fonte: 'google',
   }
 }
@@ -162,6 +169,7 @@ function juntar(a: Achado, b: Achado | undefined): Achado {
     paginas: a.paginas ?? b.paginas,
     capa_url: a.capa_url ?? b.capa_url,
     sinopse: a.sinopse ?? b.sinopse,
+    generos: [...new Set([...a.generos, ...b.generos])].slice(0, 3),
   }
 }
 
@@ -190,6 +198,7 @@ export async function porIsbn(entrada: string): Promise<Achado | null> {
       altura_cm: altura && altura >= 5 && altura <= 80 ? altura : null,
       capa_url: br.cover_url?.startsWith('https://') ? br.cover_url : doc ? capaOL(doc, isbn) : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
       sinopse: resumir(br.synopsis),
+      generos: [],
       fonte: 'brasilapi',
     }
     return juntar(juntar(daBr, aberto), google)
@@ -366,10 +375,12 @@ export async function completar<
     editora?: string | null
     ano?: number | null
     paginas?: number | null
+    generos?: string[]
   },
 >(d: T): Promise<T> {
   const limite = <R>(p: Promise<R>, padrao: R) => Promise.race([p.catch(() => padrao), new Promise<R>((r) => setTimeout(() => r(padrao), 6500))])
-  const falta = !d.sinopse || !d.autores.length || !d.editora || !d.ano || !d.paginas
+  // gênero só puxa o Google quando o campo existe (livro, rascunho); senão não falta
+  const falta = !d.sinopse || !d.autores.length || !d.editora || !d.ano || !d.paginas || ('generos' in d && !d.generos?.length)
   const g = falta ? await limite(noGoogle(d), null) : null
   const base = {
     ...d,
@@ -378,6 +389,7 @@ export async function completar<
     ...('editora' in d ? { editora: d.editora ?? g?.editora ?? null } : {}),
     ...('ano' in d ? { ano: d.ano ?? g?.ano ?? null } : {}),
     ...('paginas' in d ? { paginas: d.paginas ?? g?.paginas ?? null } : {}),
+    ...('generos' in d ? { generos: d.generos?.length ? d.generos : (g?.generos ?? []) } : {}),
   }
   const [sinopse, capa] = await Promise.all([base.sinopse ? base.sinopse : limite(resumoWikipedia(base.titulo, base.autores[0]), null), limite(capaReal(base.isbn, base.capa_url), base.capa_url)])
   return { ...base, sinopse: sinopse ?? base.sinopse, capa_url: capa ?? base.capa_url }
@@ -428,6 +440,7 @@ export interface LidoPelaIA {
   subtitulo: string | null
   autores: string[]
   traducao: string[]
+  generos: string[]
   editora: string | null
   isbn: string | null
   caixa: number[] | null
@@ -460,6 +473,7 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
       subtitulo: data.subtitulo,
       autores: data.autores ?? [],
       traducao: data.traducao ?? [],
+      generos: soDaLista(data.generos),
       editora: data.editora,
       isbn: isbn13(data.isbn ?? ''),
       caixa: data.caixa ?? null,
@@ -474,6 +488,7 @@ export interface Lombada {
   titulo: string
   autores: string[]
   editora: string | null
+  generos: string[]
 }
 
 /** Foto de uma prateleira: a IA lê as lombadas. null = não deu (sem internet, limite do dia); [] = não achou livros. */
@@ -484,7 +499,7 @@ export async function lerLombadas(foto: Blob): Promise<Lombada[] | null> {
       body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg', modo: 'lombadas' },
     })
     if (error || !data) return null
-    return Array.isArray(data.livros) ? data.livros : []
+    return Array.isArray(data.livros) ? data.livros.map((l: Lombada) => ({ ...l, generos: soDaLista(l.generos) })) : []
   } catch {
     return null
   }

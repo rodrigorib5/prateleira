@@ -3,13 +3,14 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { lerCapaComIA } from '../lib/busca-livro'
 import { caminhoDe } from '../lib/ganchos'
 import { comprimir } from '../lib/imagem'
+import { GENEROS, soDaLista } from '../lib/generos'
 import { isbn13 } from '../lib/texto'
 import type { Livro, Lugar } from '../lib/tipos'
 import { CapaImagem } from './Capa'
 import { Endereco } from './Endereco'
 import { EscolherLugar } from './EscolherLugar'
 
-export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'traducao' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
+export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'traducao' | 'generos' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
 
 interface Props {
   id: string
@@ -37,6 +38,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
     subtitulo: inicial.subtitulo ?? '',
     autores: inicial.autores.join(', '),
     traducao: (inicial.traducao ?? []).join(', '),
+    generos: inicial.generos ?? [],
     editora: inicial.editora ?? '',
     ano: inicial.ano ? String(inicial.ano) : '',
     paginas: inicial.paginas ? String(inicial.paginas) : '',
@@ -62,7 +64,10 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
     return () => URL.revokeObjectURL(url)
   }, [foto])
 
-  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value })
+  const [todosGeneros, setTodosGeneros] = useState(false)
+  const alternarGenero = (g: string) =>
+    setD((atual) => ({ ...atual, generos: atual.generos.includes(g) ? atual.generos.filter((x) => x !== g) : [...atual.generos, g].slice(-3) }))
+  const set = (k: Exclude<keyof typeof d, 'generos'>) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value })
 
   /** Foto da contracapa (ou orelha): a IA transcreve o resumo impresso e completa autoria e editora que faltarem. */
   async function lerVerso(f: File) {
@@ -76,6 +81,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       sinopse: lido.sinopse ?? atual.sinopse,
       autores: atual.autores.trim() || lido.autores.join(', '),
       traducao: atual.traducao.trim() || lido.traducao.join(', '),
+      generos: atual.generos.length ? atual.generos : lido.generos,
       editora: atual.editora.trim() || lido.editora || '',
       isbn: atual.isbn.trim() || lido.isbn || '',
     }))
@@ -104,6 +110,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
           .map((a) => a.trim())
           .filter(Boolean)
           .slice(0, 6),
+        generos: soDaLista(d.generos),
         editora: d.editora.trim() || null,
         ano: ano && ano >= 1400 && ano <= 2200 ? ano : null,
         paginas: paginas && paginas > 0 && paginas < 20000 ? paginas : null,
@@ -205,6 +212,25 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
         />
         {lendoVerso === 'nada' && <p role="status" className="mt-1 text-[14px] text-tinta-2">Não achamos um resumo nessa foto. Tente a contracapa ou a orelha, com o texto inteiro e bem iluminado.</p>}
         {lendoVerso === 'sem-ia' && <p role="status" className="mt-1 text-[14px] text-tinta-2">Não deu para ler agora (sem internet ou o limite de leituras do dia acabou).</p>}
+      </div>
+
+      <div>
+        <span className={rotulo}>gênero (até 3)</span>
+        <div role="group" aria-label="Gênero" className="flex flex-wrap gap-1.5">
+          {(todosGeneros ? GENEROS : [...new Set([...d.generos, ...GENEROS.slice(0, 8)])]).map((g) => {
+            const ativo = d.generos.includes(g)
+            return (
+              <button key={g} type="button" aria-pressed={ativo} onClick={() => alternarGenero(g)} className={`h-9 px-3 text-[14px] ${ativo ? 'bg-tinta font-medium text-papel' : 'ring-1 ring-tinta/20 ring-inset'}`}>
+                {g}
+              </button>
+            )
+          })}
+          {!todosGeneros && (
+            <button type="button" onClick={() => setTodosGeneros(true)} className="h-9 px-2 text-[14px] font-medium underline underline-offset-4">
+              mais gêneros
+            </button>
+          )}
+        </div>
       </div>
 
       <details className="group">

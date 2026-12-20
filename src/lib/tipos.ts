@@ -29,6 +29,8 @@ export interface Livro extends Carimbo {
   autores: string[]
   /** quem traduziu (fica fora da autoria) */
   traducao?: string[]
+  /** até 3 gêneros da lista fixa (lib/generos.ts) */
+  generos?: string[]
   editora: string | null
   ano: number | null
   paginas: number | null

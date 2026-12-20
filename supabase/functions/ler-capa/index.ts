@@ -3,6 +3,13 @@
 // modo "lombadas": foto de uma prateleira; devolve a lista dos livros pelas lombadas.
 // A chave fica só aqui (segredo GEMINI_API_KEY); o app nunca a vê.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { GENEROS } from "../_shared/generos.ts";
+
+const GENERO = {
+  type: "array",
+  items: { type: "string", enum: [...GENEROS] },
+  description: "de 1 a 3 gêneros da lista que descrevem o livro (pelo que você sabe da obra e pela capa); vazio se não souber",
+};
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +30,7 @@ const ESQUEMA = {
       description: "só quem escreveu a obra; sem tradução, ilustração, organização, prefácio ou adaptação",
     },
     traducao: { type: "array", items: { type: "string" }, description: "nomes de quem traduziu, se impressos ('tradução de…'); senão vazio" },
+    generos: GENERO,
     editora: { type: "string" },
     isbn: { type: "string", description: "só se estiver legível na foto; senão vazio" },
     texto_apresentacao: {
@@ -51,6 +59,7 @@ const ESQUEMA_LOMBADAS = {
           titulo: { type: "string", description: "título como impresso na lombada, sem subtítulo" },
           autores: { type: "array", items: { type: "string" }, description: "autoria impressa na lombada; vazio se não aparece" },
           editora: { type: "string" },
+          generos: GENERO,
         },
         required: ["titulo", "autores"],
       },
@@ -147,10 +156,16 @@ Deno.serve(async (req) => {
     const texto = j?.candidates?.[0]?.content?.parts?.find((p: { text?: string }) => p.text)?.text ?? "";
     const d = JSON.parse(texto);
     const limpa = (s: unknown, n = 300) => (typeof s === "string" ? s.trim().slice(0, n) : "") || null;
+    const generos = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((g) => (GENEROS as readonly unknown[]).includes(g)))].slice(0, 3) : []);
     const nomes = (v: unknown) => (Array.isArray(v) ? v.map((a: unknown) => limpa(a, 120)).filter(Boolean).slice(0, 6) : []);
     if (lombadas) {
       const livros = (Array.isArray(d?.livros) ? d.livros : [])
-        .map((l: { titulo?: unknown; autores?: unknown; editora?: unknown }) => ({ titulo: limpa(l.titulo), autores: nomes(l.autores), editora: limpa(l.editora, 120) }))
+        .map((l: { titulo?: unknown; autores?: unknown; editora?: unknown; generos?: unknown }) => ({
+          titulo: limpa(l.titulo),
+          autores: nomes(l.autores),
+          editora: limpa(l.editora, 120),
+          generos: generos(l.generos),
+        }))
         .filter((l: { titulo: string | null }) => l.titulo)
         .slice(0, 60);
       return resposta({ achou: livros.length > 0, livros });
@@ -163,6 +178,7 @@ Deno.serve(async (req) => {
       subtitulo: limpa(d.subtitulo),
       autores: nomes(d.autores),
       traducao: nomes(d.traducao),
+      generos: generos(d.generos),
       editora: limpa(d.editora, 120),
       isbn: limpa(d.isbn, 20),
       texto_apresentacao: apresentacao || null,

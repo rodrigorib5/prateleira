@@ -30,12 +30,13 @@ type Etapa =
   | { tipo: 'repetido'; ficha: Ficha; dados: Rascunho; foto: Blob | null }
   | { tipo: 'nao-achou'; isbn: string }
 
-const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], traducao: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null, sinopse: null }
+const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], traducao: [], generos: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null, sinopse: null }
 const deAchado = (a: Achado): Rascunho => ({
   titulo: a.titulo,
   subtitulo: a.subtitulo,
   autores: a.autores,
   traducao: [],
+  generos: a.generos,
   editora: a.editora,
   ano: a.ano,
   paginas: a.paginas,
@@ -491,14 +492,14 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       setTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       if (lido.isbn) {
         const a = await porIsbn(lido.isbn)
-        if (a) return onAchado({ ...deAchado(a), autores: lido.autores.length ? lido.autores : a.autores, traducao: lido.traducao, sinopse: a.sinopse ?? lido.sinopse }, pequena)
+        if (a) return onAchado({ ...deAchado(a), autores: lido.autores.length ? lido.autores : a.autores, traducao: lido.traducao, generos: a.generos.length ? a.generos : lido.generos, sinopse: a.sinopse ?? lido.sinopse }, pequena)
       }
       setFase('buscando')
       const lista = await porTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       const mesmo = oMesmoLivro(lido, lista)
       // a base de livros tem a grafia certa e o isbn; a capa completa o que faltar
-      if (mesmo) return onAchado({ ...deAchado(mesmo), autores: lido.autores.length ? lido.autores : mesmo.autores, traducao: lido.traducao, sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
-      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, traducao: lido.traducao, editora: lido.editora, sinopse: lido.sinopse }, pequena)
+      if (mesmo) return onAchado({ ...deAchado(mesmo), autores: lido.autores.length ? lido.autores : mesmo.autores, traducao: lido.traducao, generos: mesmo.generos.length ? mesmo.generos : lido.generos, sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
+      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, traducao: lido.traducao, generos: lido.generos, editora: lido.editora, sinopse: lido.sinopse }, pequena)
     }
     // 3) sem IA (sem internet ou limite do dia): lê o texto grande da capa no próprio celular
     setFase('lendo')
@@ -635,8 +636,8 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
         const lista = await porTexto([item.lido.titulo, item.lido.autores[0]].filter(Boolean).join(' ')).catch(() => [])
         const mesmo = oMesmoLivro(item.lido, lista)
         const dados: Rascunho = mesmo
-          ? { ...deAchado(mesmo), autores: item.lido.autores.length ? item.lido.autores : mesmo.autores }
-          : { ...vazio, titulo: item.lido.titulo, autores: item.lido.autores, editora: item.lido.editora }
+          ? { ...deAchado(mesmo), autores: item.lido.autores.length ? item.lido.autores : mesmo.autores, generos: mesmo.generos.length ? mesmo.generos : item.lido.generos }
+          : { ...vazio, titulo: item.lido.titulo, autores: item.lido.autores, editora: item.lido.editora, generos: item.lido.generos }
         const repetido = jaTemos(dados)
         if (minha !== rodada.current) return
         // já no acervo: desmarcado; na lista de desejos: marcado (salvar = chegou em casa)
@@ -653,7 +654,7 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
     setFase('salvando')
     await onSalvar(
       marcados.map((i) => ({
-        dados: i.dados ?? { ...vazio, titulo: i.lido.titulo, autores: i.lido.autores, editora: i.lido.editora },
+        dados: i.dados ?? { ...vazio, titulo: i.lido.titulo, autores: i.lido.autores, editora: i.lido.editora, generos: i.lido.generos },
         desejado: i.repetido?.livro.desejo ? i.repetido.livro : undefined,
       })),
     )

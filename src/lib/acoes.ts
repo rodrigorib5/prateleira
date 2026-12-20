@@ -15,11 +15,12 @@ export async function salvarLivro(livro: Livro) {
 export async function completarLivro(livro: Livro) {
   const semResumo = !livro.sinopse
   const semAutoria = !livro.autores.length
+  const semGenero = !livro.generos?.length
   const semCapaReal = !livro.capa_foto && (!livro.capa_url || livro.capa_url.includes('openlibrary.org'))
-  if ((!semResumo && !semCapaReal && !semAutoria) || !navigator.onLine) return
-  const chave = `completado3:${livro.id}`
+  if ((!semResumo && !semCapaReal && !semAutoria && !semGenero) || !navigator.onLine) return
+  const chave = `completado4:${livro.id}`
   if (await lerMeta(chave)) return
-  const novo = await completar({ ...livro, sinopse: livro.sinopse ?? null })
+  const novo = await completar({ ...livro, sinopse: livro.sinopse ?? null, generos: livro.generos ?? [] })
   // sem resumo nas bases: se a foto guardada for da contracapa, a sinopse impressa nela serve
   if (!novo.sinopse && livro.capa_foto) {
     const foto = await fotoDoLivro(livro.id).catch(() => null)
@@ -27,7 +28,7 @@ export async function completarLivro(livro: Livro) {
     if (lido && lido !== 'nao-e-livro' && lido.sinopse) novo.sinopse = lido.sinopse
   }
   await gravarMeta(chave, true)
-  if (novo.sinopse === livro.sinopse && novo.capa_url === livro.capa_url && novo.autores.length === livro.autores.length) return
+  if (novo.sinopse === livro.sinopse && novo.capa_url === livro.capa_url && novo.autores.length === livro.autores.length && novo.generos.length === (livro.generos?.length ?? 0)) return
   // relê: a outra pessoa (ou você) pode ter editado enquanto buscava
   const atual = await banco.livros.get(livro.id)
   if (!atual || atual.deleted) return
@@ -35,6 +36,7 @@ export async function completarLivro(livro: Livro) {
     ...atual,
     sinopse: atual.sinopse || novo.sinopse,
     autores: atual.autores.length ? atual.autores : novo.autores,
+    generos: atual.generos?.length ? atual.generos : novo.generos,
     editora: atual.editora ?? novo.editora,
     ano: atual.ano ?? novo.ano,
     paginas: atual.paginas ?? novo.paginas,

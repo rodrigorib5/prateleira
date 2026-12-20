@@ -1,15 +1,16 @@
-import { Camera, Mic, ScanBarcode, Search, X } from 'lucide-react'
+import { Camera, Lightbulb, Mic, ScanBarcode, Search, X } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
+import { Indicar } from '../componentes/Indicar'
 import { SinalSincronia } from '../componentes/SinalSincronia'
-import type { Acervo as Dados, Ficha, Pessoas } from '../lib/ganchos'
+import { lerAcervo, type Acervo as Dados, type Ficha, type Pessoas } from '../lib/ganchos'
 import { isbn13, normalizar, plural } from '../lib/texto'
 import type { Lugar } from '../lib/tipos'
 
 export type ModoCadastro = 'codigo' | 'foto' | 'estante' | 'busca' | 'manual'
 
-type Filtro = 'todos' | 'novos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | 'desejos' | `comodo:${string}`
+type Filtro = 'todos' | 'novos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | 'desejos' | `comodo:${string}` | `genero:${string}`
 type Ordem = 'recentes' | 'az' | 'autor'
 
 const ORDENS: Record<Ordem, { rotulo: string; proxima: Ordem }> = {
@@ -34,12 +35,14 @@ interface Props {
 
 function texto(f: Ficha) {
   const l = f.livro
-  return normalizar([l.titulo, l.subtitulo, l.autores.join(' '), l.editora, l.isbn, f.emprestimo?.pessoa].filter(Boolean).join(' '))
+  return normalizar([l.titulo, l.subtitulo, l.autores.join(' '), (l.generos ?? []).join(' '), l.editora, l.isbn, f.emprestimo?.pessoa].filter(Boolean).join(' '))
 }
 
 export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [ordem, setOrdem] = useState<Ordem>('recentes')
+  // aberta com ou sem pergunta pronta (a da busca que não achou nada)
+  const [indicando, setIndicando] = useState<{ pergunta?: string } | null>(null)
   const termo = useDeferredValue(busca)
 
   const indice = useMemo(() => new Map([...acervo.fichas, ...acervo.desejos].map((f) => [f.livro.id, texto(f)])), [acervo.fichas, acervo.desejos])
@@ -60,6 +63,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
       if (filtro === 'emprestados') return !!f.emprestimo
       if (filtro === 'sem-lugar') return !f.caminho.length
       if (filtro.startsWith('comodo:')) return f.caminho[0]?.id === filtro.slice(7)
+      if (filtro.startsWith('genero:')) return !!f.livro.generos?.includes(filtro.slice(7))
       const st = filtro === 'lidos' ? 'lido' : filtro
       return f.leituras.some((l) => l.status === st)
     })
@@ -83,6 +87,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
     { id: 'lidos', rotulo: 'lidos' },
     ...comodos.map((c: Lugar) => ({ id: `comodo:${c.id}` as Filtro, rotulo: c.nome.toLowerCase() })),
     { id: 'sem-lugar', rotulo: 'sem lugar' },
+    // os gêneros que mais aparecem no acervo
+    ...[...contagemGeneros(acervo.fichas)].slice(0, 8).map(([g]) => ({ id: `genero:${g}` as Filtro, rotulo: g })),
     ...(acervo.desejos.length ? [{ id: 'desejos' as Filtro, rotulo: `quero ter (${acervo.desejos.length})` }] : []),
   ]
 
@@ -112,7 +118,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
             <BuscaPorVoz onOuvir={setBusca} />
           )}
         </form>
-        <p className="mt-3 text-[14px] text-bloco-tinta/80">
+        <div className="mt-3 flex items-center justify-between gap-2">
+        <p className="text-[14px] text-bloco-tinta/80">
           {plural(total, 'livro', 'livros')}
           {fora > 0 && (
             <>
@@ -122,6 +129,10 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
           )}
           {lendo > 0 && ` · ${lendo} lendo`}
         </p>
+          <button type="button" onClick={() => setIndicando({})} className="-my-2 flex h-10 shrink-0 items-center gap-1.5 text-[14px] font-medium text-bloco-tinta underline underline-offset-4">
+            <Lightbulb size={16} aria-hidden="true" /> perguntar
+          </button>
+        </div>
       </header>
 
       {total + acervo.desejos.length > 0 && (
@@ -144,6 +155,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
         </div>
       )}
 
+      <Indicar aberta={!!indicando} inicial={indicando?.pergunta} onFechar={() => setIndicando(null)} acervo={acervo} pessoas={pessoas} onAbrir={onAbrir} recarregar={lerAcervo} />
+
       <main className="px-4 pt-4 pb-8">
         {total + acervo.desejos.length === 0 ? (
           <Vazio onCadastrar={onCadastrar} />
@@ -159,7 +172,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
             </div>
 
             {lista.length === 0 ? (
-              <NaoAchou termo={termo.trim()} onCadastrar={onCadastrar} />
+              <NaoAchou termo={termo.trim()} onCadastrar={onCadastrar} onPerguntar={(t) => setIndicando({ pergunta: t })} />
             ) : (
               <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4">
                 {lista.map((f) => (
@@ -230,6 +243,12 @@ function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string) => void }) {
   )
 }
 
+function contagemGeneros(fichas: Ficha[]) {
+  const n = new Map<string, number>()
+  for (const f of fichas) for (const g of f.livro.generos ?? []) n.set(g, (n.get(g) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1])
+}
+
 function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void }) {
   const { livro, emprestimo, leituras } = ficha
   const lendo = leituras.filter((l) => l.status === 'lendo')
@@ -282,14 +301,19 @@ function Vazio({ onCadastrar }: { onCadastrar: Props['onCadastrar'] }) {
   )
 }
 
-function NaoAchou({ termo, onCadastrar }: { termo: string; onCadastrar: Props['onCadastrar'] }) {
+function NaoAchou({ termo, onCadastrar, onPerguntar }: { termo: string; onCadastrar: Props['onCadastrar']; onPerguntar: (t: string) => void }) {
   const isbn = isbn13(termo)
   return (
     <div className="border-t-2 border-tinta pt-4">
       <p className="text-[22px] leading-tight font-semibold">não está no acervo.</p>
       <p className="mt-1 text-[15px] text-tinta-2">{termo ? 'Confira a grafia, ou cadastre agora.' : 'Nenhum livro neste filtro.'}</p>
+      {termo && !isbn && termo.split(/\s+/).length >= 2 && (
+        <button type="button" onClick={() => onPerguntar(termo)} className="mt-4 flex min-h-12 items-center gap-2 bg-tinta px-4 py-2 text-left text-[16px] font-medium text-papel">
+          <Lightbulb size={19} aria-hidden="true" className="shrink-0" /> perguntar à prateleira: “{termo.slice(0, 40)}”
+        </button>
+      )}
       {termo && (
-        <button type="button" onClick={() => onCadastrar('busca', termo)} className="mt-4 flex h-12 items-center gap-2 bg-tinta px-4 text-[16px] font-medium text-papel">
+        <button type="button" onClick={() => onCadastrar('busca', termo)} className="mt-2 flex h-12 items-center gap-2 px-4 text-[16px] font-medium ring-1 ring-tinta ring-inset">
           <Search size={19} aria-hidden="true" /> {isbn ? 'cadastrar este isbn' : `buscar “${termo.slice(0, 24)}” para cadastrar`}
         </button>
       )}

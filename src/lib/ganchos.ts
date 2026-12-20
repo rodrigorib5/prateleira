@@ -74,30 +74,33 @@ export function caminhoDe(id: string | null, lugarPorId: Map<string, Lugar>): Lu
   return c
 }
 
+/** O acervo inteiro, já cruzado, lido do banco do aparelho. */
+export async function lerAcervo(): Promise<Acervo> {
+  const [livros, lugares, emprestimos, leituras] = await Promise.all([
+    banco.livros.filter((l) => !l.deleted).toArray(),
+    banco.lugares.filter((l) => !l.deleted).toArray(),
+    banco.emprestimos.filter((e) => !e.deleted).toArray(),
+    banco.leituras.filter((l) => !l.deleted).toArray(),
+  ])
+  const lugarPorId = new Map(lugares.map((l) => [l.id, l]))
+  const abertos = new Map(emprestimos.filter((e) => !e.devolvido_em).map((e) => [e.livro_id, e]))
+  const leiturasPor = new Map<string, Leitura[]>()
+  for (const l of leituras) leiturasPor.set(l.livro_id, [...(leiturasPor.get(l.livro_id) ?? []), l])
+  const todas = livros
+    .sort((a, b) => (b.created_at ?? b.updated_at ?? '').localeCompare(a.created_at ?? a.updated_at ?? ''))
+    .map((livro) => ({
+      livro,
+      emprestimo: abertos.get(livro.id),
+      leituras: leiturasPor.get(livro.id) ?? [],
+      caminho: caminhoDe(livro.lugar_id, lugarPorId),
+    }))
+  const fichas = todas.filter((f) => !f.livro.desejo)
+  const desejos = todas.filter((f) => f.livro.desejo)
+  return { fichas, desejos, porId: new Map(todas.map((f) => [f.livro.id, f])), lugares, lugarPorId, emprestimos }
+}
+
 export function useAcervo(): Acervo | undefined {
-  return useLiveQuery(async () => {
-    const [livros, lugares, emprestimos, leituras] = await Promise.all([
-      banco.livros.filter((l) => !l.deleted).toArray(),
-      banco.lugares.filter((l) => !l.deleted).toArray(),
-      banco.emprestimos.filter((e) => !e.deleted).toArray(),
-      banco.leituras.filter((l) => !l.deleted).toArray(),
-    ])
-    const lugarPorId = new Map(lugares.map((l) => [l.id, l]))
-    const abertos = new Map(emprestimos.filter((e) => !e.devolvido_em).map((e) => [e.livro_id, e]))
-    const leiturasPor = new Map<string, Leitura[]>()
-    for (const l of leituras) leiturasPor.set(l.livro_id, [...(leiturasPor.get(l.livro_id) ?? []), l])
-    const todas = livros
-      .sort((a, b) => (b.created_at ?? b.updated_at ?? '').localeCompare(a.created_at ?? a.updated_at ?? ''))
-      .map((livro) => ({
-        livro,
-        emprestimo: abertos.get(livro.id),
-        leituras: leiturasPor.get(livro.id) ?? [],
-        caminho: caminhoDe(livro.lugar_id, lugarPorId),
-      }))
-    const fichas = todas.filter((f) => !f.livro.desejo)
-    const desejos = todas.filter((f) => f.livro.desejo)
-    return { fichas, desejos, porId: new Map(todas.map((f) => [f.livro.id, f])), lugares, lugarPorId, emprestimos }
-  }, [])
+  return useLiveQuery(lerAcervo, [])
 }
 
 /** URL da foto própria da capa (guardada no aparelho ou baixada uma vez). */
