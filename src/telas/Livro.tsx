@@ -246,7 +246,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
   )
 }
 
-/** A capa em tela cheia. Toque (ou Esc) fecha; o gesto de pinça amplia mais. */
+/** A capa em tela cheia. Toque (ou Esc) fecha. */
 function CapaAmpliada({ url, titulo, onFechar }: { url: string; titulo: string; onFechar: () => void }) {
   const fechar = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -257,7 +257,7 @@ function CapaAmpliada({ url, titulo, onFechar }: { url: string; titulo: string; 
   }, [onFechar])
   return (
     <div role="dialog" aria-modal="true" aria-label={`Capa de ${titulo}`} onClick={onFechar} className="capa-ampliada fixed inset-0 z-50 flex items-center justify-center bg-[#121212]/95 p-4">
-      <img src={url} alt={`Capa de ${titulo}`} referrerPolicy="no-referrer" className="max-h-full max-w-full object-contain shadow-[0_12px_40px_rgb(0_0_0/0.5)] [touch-action:pinch-zoom]" />
+      <img src={url} alt={`Capa de ${titulo}`} referrerPolicy="no-referrer" className="max-h-full max-w-full object-contain shadow-[0_12px_40px_rgb(0_0_0/0.5)]" />
       <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="pt-seguro absolute top-0 right-2 grid h-14 w-14 place-items-center text-[#f5f5f2]">
         <X size={26} />
       </button>

@@ -88,6 +88,8 @@ html {
   color: var(--tinta);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* sem zoom de pinça nem de toque duplo: só rolagem */
+  touch-action: pan-x pan-y;
 }
 
 body {
