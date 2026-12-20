@@ -141,6 +141,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
     { id: 'todos', rotulo: 'todos' },
     { id: 'lendo', rotulo: 'lendo' },
     { id: 'emprestados', rotulo: 'emprestados' },
+    ...(nColecoes ? [{ id: 'colecoes' as Filtro, rotulo: 'coleções' }] : []),
   ]
   const escolhido = rapidos.some((r) => r.id === filtro) ? null : grupoFiltros.flatMap((g) => g.itens).find((i) => i.id === filtro)
 
