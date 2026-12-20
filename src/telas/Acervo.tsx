@@ -1,5 +1,5 @@
 import { Camera, Lightbulb, Mic, ScanBarcode, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { Folha } from '../componentes/Folha'
@@ -410,7 +410,8 @@ function Grade({ fichas, pessoas, onAbrir, soVolume }: { fichas: Ficha[]; pessoa
   )
 }
 
-function Item({ ficha, pessoas, onAbrir, soVolume }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void; soVolume?: boolean }) {
+/** Um livro da grade. memo: ao abrir uma ficha ou mudar a ordem, só redesenha o que mudou. */
+const Item = memo(function Item({ ficha, pessoas, onAbrir, soVolume }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void; soVolume?: boolean }) {
   const { livro, emprestimo, leituras } = ficha
   const lendo = leituras.filter((l) => l.status === 'lendo')
   return (
@@ -434,7 +435,7 @@ function Item({ ficha, pessoas, onAbrir, soVolume }: { ficha: Ficha; pessoas: Pe
       {livro.desejo ? <p className="text-[12px] font-medium text-tinta-2">quero ter</p> : !emprestimo && <Endereco caminho={ficha.caminho} compacto className="text-[12px] text-tinta-2" />}
     </button>
   )
-}
+})
 
 function Vazio({ onCadastrar }: { onCadastrar: Props['onCadastrar'] }) {
   return (

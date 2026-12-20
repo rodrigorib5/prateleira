@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { banco } from './banco'
 import { fotoDoLivro, ouvirSincronia, type EstadoSincronia } from './sincronia'
 import { supabase } from './supabase'
@@ -35,14 +35,17 @@ export interface Pessoas {
 
 export function usePessoas(meuId: string | undefined): Pessoas | undefined {
   const membros = useLiveQuery(() => banco.members.toArray(), [])
-  if (!membros) return undefined
-  const eu = membros.find((m) => m.user_id === meuId)
-  const outro = membros.find((m) => m.user_id !== meuId)
-  return {
-    eu,
-    outro,
-    nome: (s) => membros.find((m) => m.slot === s)?.display_name ?? (s === 1 ? 'Pessoa 1' : 'Pessoa 2'),
-  }
+  // o mesmo objeto enquanto nada muda: a grade do acervo não precisa se redesenhar
+  return useMemo(() => {
+    if (!membros) return undefined
+    const eu = membros.find((m) => m.user_id === meuId)
+    const outro = membros.find((m) => m.user_id !== meuId)
+    return {
+      eu,
+      outro,
+      nome: (s: Slot) => membros.find((m) => m.slot === s)?.display_name ?? (s === 1 ? 'Pessoa 1' : 'Pessoa 2'),
+    }
+  }, [membros, meuId])
 }
 
 /** Tudo do acervo, já cruzado: o livro, o empréstimo em aberto e as leituras. */

@@ -172,14 +172,22 @@ async function aplicar(tabela: Tabela, linha: Linha) {
 async function puxarTabela(tabela: Tabela) {
   const chave = `cursor:${tabela}`
   const cursor = await lerMeta<string>(chave)
-  let q = supabase.from(tabela).select('*').order('updated_at', { ascending: true }).limit(1000)
-  // 5 s de sobreposição para não perder transações que gravaram fora de ordem
-  if (cursor) q = q.gt('updated_at', new Date(Date.parse(cursor) - 5000).toISOString())
-  const { data, error } = await q
-  if (error) throw error
-  for (const linha of data as Linha[]) await aplicar(tabela, linha)
-  if (data.length) await gravarMeta(chave, (data[data.length - 1] as Linha).updated_at)
-  if (data.length === 1000) await puxarTabela(tabela)
+  // 5 s de sobreposição para não perder transações que gravaram fora de ordem.
+  // Páginas de 1000 por posição dentro da mesma janela: muitas linhas podem ter o mesmo updated_at
+  // (gravadas juntas), e avançar só pelo updated_at repetiria a mesma página para sempre.
+  const desde = cursor ? new Date(Date.parse(cursor) - 5000).toISOString() : null
+  const PAGINA = 1000
+  let ultimo: string | null = null
+  for (let de = 0; ; de += PAGINA) {
+    let q = supabase.from(tabela).select('*').order('updated_at', { ascending: true }).order('id', { ascending: true }).range(de, de + PAGINA - 1)
+    if (desde) q = q.gt('updated_at', desde)
+    const { data, error } = await q
+    if (error) throw error
+    for (const linha of data as Linha[]) await aplicar(tabela, linha)
+    if (data.length) ultimo = (data[data.length - 1] as Linha).updated_at ?? null
+    if (data.length < PAGINA) break
+  }
+  if (ultimo) await gravarMeta(chave, ultimo)
 }
 
 export async function puxarLar(): Promise<Lar | null> {

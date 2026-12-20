@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AvisoAtualizacao } from './componentes/AvisoAtualizacao'
 import { BarraInferior, type Aba } from './componentes/BarraInferior'
 import { Marca } from './componentes/Marca'
@@ -105,9 +105,11 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
     window.scrollTo({ top: 0 })
   }
 
+  // a mesma função sempre: a grade do acervo não se redesenha ao abrir uma ficha
+  const abrir = useCallback((id: string) => setLivro(id), [])
+
   if (!acervo || !pessoas) return <Abertura />
 
-  const abrir = (id: string) => setLivro(id)
   const cadastrar = (modo: ModoCadastro, termo?: string) => setCadastro({ modo, termo })
   const emprestados = acervo.fichas.filter((f) => f.emprestimo).length
 
