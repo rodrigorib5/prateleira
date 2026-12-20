@@ -24,6 +24,8 @@ const ORDENS: Record<Ordem, { rotulo: string; proxima: Ordem }> = {
 
 const SEMANA = 7 * 86_400_000
 
+const RELIGIAO = 'religião e espiritualidade'
+
 /** O livro entra no filtro? */
 function passa(f: Ficha, filtro: Filtro, agora: number) {
   if (filtro === 'todos' || filtro === 'desejos') return true
@@ -144,6 +146,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
     { id: 'lendo', rotulo: 'lendo' },
     { id: 'emprestados', rotulo: 'emprestados' },
     ...(nColecoes ? [{ id: 'colecoes' as Filtro, rotulo: 'coleções' }] : []),
+    // atalho para um gênero muito usado na casa (só aparece se houver livros dele)
+    ...(acervo.fichas.some((f) => f.livro.generos?.includes(RELIGIAO)) ? [{ id: `genero:${RELIGIAO}` as Filtro, rotulo: 'religião' }] : []),
   ]
   const escolhido = rapidos.some((r) => r.id === filtro) ? null : grupoFiltros.flatMap((g) => g.itens).find((i) => i.id === filtro)
 
