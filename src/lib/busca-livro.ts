@@ -13,7 +13,7 @@ export interface Achado {
   altura_cm: number | null
   capa_url: string | null
   sinopse: string | null
-  fonte: 'brasilapi' | 'openlibrary'
+  fonte: 'brasilapi' | 'openlibrary' | 'google'
 }
 
 const OL_CAMPOS = 'key,title,subtitle,author_name,isbn,cover_i,first_publish_year,publisher,number_of_pages_median'
@@ -68,6 +68,61 @@ function deOL(doc: DocOL, isbn?: string): Achado {
   }
 }
 
+// ---- Google Books (bom de autoria e resumo de edições brasileiras; sem chave) ----
+
+interface VolumeGB {
+  title?: string
+  subtitle?: string
+  authors?: string[]
+  publisher?: string
+  publishedDate?: string
+  description?: string
+  pageCount?: number
+  industryIdentifiers?: { type: string; identifier: string }[]
+  imageLinks?: { thumbnail?: string }
+}
+
+const GB_CAMPOS = 'items(volumeInfo(title,subtitle,authors,publisher,publishedDate,description,pageCount,industryIdentifiers,imageLinks/thumbnail))'
+
+/** Tira as marcas de HTML que o Google às vezes deixa na descrição. */
+const semHtml = (t: string) =>
+  t
+    .replace(/<br\s*\/?>|<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;/g, "'")
+
+function deGB(v: VolumeGB, isbn?: string | null): Achado | null {
+  if (!v.title) return null
+  const ids = (v.industryIdentifiers ?? []).map((x) => x.identifier)
+  const i = isbn ?? melhorIsbn(ids)
+  const ano = Number(v.publishedDate?.slice(0, 4))
+  return {
+    isbn: i,
+    titulo: v.title,
+    subtitulo: v.subtitle ?? null,
+    autores: [...new Set(v.authors ?? [])].slice(0, 6),
+    editora: v.publisher ?? null,
+    ano: ano >= 1400 && ano <= 2200 ? ano : null,
+    paginas: v.pageCount || null,
+    altura_cm: null,
+    capa_url: v.imageLinks?.thumbnail?.replace('http://', 'https://') ?? null,
+    sinopse: resumir(semHtml(v.description ?? '')),
+    fonte: 'google',
+  }
+}
+
+// Sem chave o Google divide uma cota com todo mundo e quase sempre recusa (429); com chave, são 1.000 por dia
+const CHAVE_GB = import.meta.env.VITE_GOOGLE_BOOKS_KEY as string | undefined
+
+/** Busca no Google Books: "isbn:978…" ou texto livre. */
+export async function googleLivros(q: string, max = 10): Promise<Achado[]> {
+  const r = await json<{ items?: { volumeInfo: VolumeGB }[] }>(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=${max}&printType=books&fields=${GB_CAMPOS}${CHAVE_GB ? `&key=${CHAVE_GB}` : ''}`, 7000)
+  const isbn = q.startsWith('isbn:') ? q.slice(5) : null
+  return (r?.items ?? []).map((x) => deGB(x.volumeInfo, isbn)).filter((x): x is Achado => !!x)
+}
+
 interface BrasilApi {
   isbn: string
   title: string
@@ -81,18 +136,36 @@ interface BrasilApi {
   synopsis: string | null
 }
 
-/** Busca pelo ISBN: BrasilAPI (editoras brasileiras) e, se faltar, Open Library. */
+/** Junta duas fichas do mesmo livro: fica com a primeira e completa o que faltar com a segunda. */
+function juntar(a: Achado, b: Achado | undefined): Achado {
+  if (!b) return a
+  return {
+    ...a,
+    subtitulo: a.subtitulo ?? b.subtitulo,
+    autores: a.autores.length ? a.autores : b.autores,
+    editora: a.editora ?? b.editora,
+    ano: a.ano ?? b.ano,
+    paginas: a.paginas ?? b.paginas,
+    capa_url: a.capa_url ?? b.capa_url,
+    sinopse: a.sinopse ?? b.sinopse,
+  }
+}
+
+/** Busca pelo ISBN: BrasilAPI (editoras brasileiras), Google Books e Open Library; uma completa a outra. */
 export async function porIsbn(entrada: string): Promise<Achado | null> {
   const isbn = isbn13(entrada)
   if (!isbn) return null
-  const [br, ol] = await Promise.all([
+  const [br, ol, gb] = await Promise.all([
     json<BrasilApi>(`https://brasilapi.com.br/api/isbn/v1/${isbn}`),
     json<{ docs: DocOL[] }>(`https://openlibrary.org/search.json?isbn=${isbn}&fields=${OL_CAMPOS}&limit=1`),
+    googleLivros(`isbn:${isbn}`, 1).catch(() => []),
   ])
   const doc = ol?.docs?.[0]
+  const google = gb[0]
+  const aberto = doc ? deOL(doc, isbn) : undefined
   if (br?.title) {
     const altura = br.dimensions?.height && br.dimensions.unit === 'CENTIMETER' ? br.dimensions.height : null
-    return {
+    const daBr: Achado = {
       isbn,
       titulo: br.title,
       subtitulo: br.subtitle || null,
@@ -105,8 +178,10 @@ export async function porIsbn(entrada: string): Promise<Achado | null> {
       sinopse: resumir(br.synopsis),
       fonte: 'brasilapi',
     }
+    return juntar(juntar(daBr, google), aberto)
   }
-  return doc ? deOL(doc, isbn) : null
+  if (google) return juntar(google, aberto)
+  return aberto ?? null
 }
 
 /** Busca por título, autor ou trecho lido da capa. */
@@ -118,10 +193,34 @@ export async function porTexto(q: string): Promise<Achado[]> {
     const a = await porIsbn(isbn)
     return a ? [a] : []
   }
-  const r = await json<{ docs: DocOL[] }>(
-    `https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&fields=${OL_CAMPOS}&limit=12&lang=pt`,
-  )
-  return (r?.docs ?? []).filter((d) => d.title).map((d) => deOL(d))
+  const [gb, r] = await Promise.all([
+    googleLivros(termo, 10).catch(() => []),
+    json<{ docs: DocOL[] }>(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&fields=${OL_CAMPOS}&limit=12&lang=pt`),
+  ])
+  const ol = (r?.docs ?? []).filter((d) => d.title).map((d) => deOL(d))
+  // Google primeiro (edições brasileiras, com autoria e resumo); a Open Library completa e acrescenta
+  const lista: Achado[] = []
+  for (const a of [...gb, ...ol]) {
+    const k =
+      chave(a.titulo.split(':')[0]) +
+      '|' +
+      chave(a.autores[0] ?? '')
+        .split(' ')
+        .pop()
+    const i = lista.findIndex(
+      (x) =>
+        (a.isbn && x.isbn === a.isbn) ||
+        chave(x.titulo.split(':')[0]) +
+          '|' +
+          chave(x.autores[0] ?? '')
+            .split(' ')
+            .pop() ===
+          k,
+    )
+    if (i < 0) lista.push(a)
+    else lista[i] = juntar(lista[i], a)
+  }
+  return lista.slice(0, 12)
 }
 
 // ---- Resumo e capa real ----
@@ -141,7 +240,10 @@ export function resumir(texto: string | null | undefined, max = 560): string | n
 }
 
 /** Normaliza para comparar títulos: sem acento, sem pontuação, espaços simples. */
-const chave = (t: string) => normalizar(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const chave = (t: string) =>
+  normalizar(t)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
 
 const SOBRE_LIVRO = /livro|romance|obra|ensaio|novela|conto|poema|poesia|liter[aá]ri|fic[cç][aã]o|quadrinho|banda desenhada|biografia|mem[oó]rias/i
 
@@ -149,9 +251,16 @@ const SOBRE_LIVRO = /livro|romance|obra|ensaio|novela|conto|poema|poesia|liter[a
 export async function resumoWikipedia(titulo: string, autor?: string): Promise<string | null> {
   const principal = chave(titulo.split(/[:(]/)[0])
   if (principal.length < 2) return null
-  const sobrenome = normalizar(autor ?? '').split(' ').pop() ?? ''
+  const sobrenome =
+    normalizar(autor ?? '')
+      .split(' ')
+      .pop() ?? ''
   const busca = `${titulo.split(':')[0]} ${sobrenome} livro`.trim()
-  const r = await json<{ query?: { pages?: Record<string, { title: string; index: number; description?: string; extract?: string }> } }>(
+  const r = await json<{
+    query?: {
+      pages?: Record<string, { title: string; index: number; description?: string; extract?: string }>
+    }
+  }>(
     'https://pt.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=4&prop=extracts|description&exintro=1&explaintext=1&exlimit=4&gsrsearch=' +
       encodeURIComponent(busca),
     6000,
@@ -184,7 +293,8 @@ function capaValida(url: string, ms = 5000): Promise<boolean> {
     const t = setTimeout(() => ok(false), ms)
     img.onload = () => {
       clearTimeout(t)
-      const w = img.naturalWidth, h = img.naturalHeight
+      const w = img.naturalWidth,
+        h = img.naturalHeight
       // o Google devolve uma capa cinza genérica de 128×184 quando não tem a real
       ok(w >= 60 && h >= 80 && !(url.includes('books.google') && w === 128 && h === 184))
     }
@@ -210,31 +320,77 @@ export async function capaReal(isbn: string | null, atual: string | null): Promi
   return candidatas[validas.indexOf(true)] ?? null
 }
 
-/** Completa o que faltar: resumo e capa real. Nunca demora mais que ~6 s nem falha. */
-export async function completar<T extends { titulo: string; autores: string[]; isbn: string | null; capa_url: string | null; sinopse: string | null }>(d: T): Promise<T> {
-  const limite = <R,>(p: Promise<R>, padrao: R) => Promise.race([p.catch(() => padrao), new Promise<R>((r) => setTimeout(() => r(padrao), 6500))])
-  const [sinopse, capa] = await Promise.all([
-    d.sinopse ? d.sinopse : limite(resumoWikipedia(d.titulo, d.autores[0]), null),
-    limite(capaReal(d.isbn, d.capa_url), d.capa_url),
-  ])
-  return { ...d, sinopse: sinopse ?? d.sinopse, capa_url: capa ?? d.capa_url }
+/** O mesmo livro no Google Books (pelo ISBN ou por título e autoria), para completar o que faltar. */
+async function noGoogle(d: { titulo: string; autores: string[]; isbn: string | null }): Promise<Achado | null> {
+  if (d.isbn) {
+    const [a] = await googleLivros(`isbn:${d.isbn}`, 1)
+    if (a) return a
+  }
+  const t = chave(d.titulo.split(':')[0])
+  if (t.length < 2) return null
+  const sobrenome =
+    chave(d.autores[0] ?? '')
+      .split(' ')
+      .pop() ?? ''
+  const lista = await googleLivros(`intitle:${d.titulo.split(':')[0]}${sobrenome ? ` inauthor:${sobrenome}` : ''}`, 5)
+  return (
+    lista.find((a) => {
+      const ta = chave(a.titulo.split(':')[0])
+      return (ta === t || ta.startsWith(t + ' ') || t.startsWith(ta + ' ')) && (!sobrenome || a.autores.some((x) => chave(x).includes(sobrenome)))
+    }) ?? null
+  )
+}
+
+/** Completa o que faltar: autoria, resumo e capa real. Nunca demora mais que ~7 s nem falha. */
+export async function completar<
+  T extends {
+    titulo: string
+    autores: string[]
+    isbn: string | null
+    capa_url: string | null
+    sinopse: string | null
+    editora?: string | null
+    ano?: number | null
+    paginas?: number | null
+  },
+>(d: T): Promise<T> {
+  const limite = <R>(p: Promise<R>, padrao: R) => Promise.race([p.catch(() => padrao), new Promise<R>((r) => setTimeout(() => r(padrao), 6500))])
+  const falta = !d.sinopse || !d.autores.length || !d.editora || !d.ano || !d.paginas
+  const g = falta ? await limite(noGoogle(d), null) : null
+  const base = {
+    ...d,
+    autores: d.autores.length ? d.autores : (g?.autores ?? []),
+    sinopse: d.sinopse ?? g?.sinopse ?? null,
+    ...('editora' in d ? { editora: d.editora ?? g?.editora ?? null } : {}),
+    ...('ano' in d ? { ano: d.ano ?? g?.ano ?? null } : {}),
+    ...('paginas' in d ? { paginas: d.paginas ?? g?.paginas ?? null } : {}),
+  }
+  const [sinopse, capa] = await Promise.all([base.sinopse ? base.sinopse : limite(resumoWikipedia(base.titulo, base.autores[0]), null), limite(capaReal(base.isbn, base.capa_url), base.capa_url)])
+  return { ...base, sinopse: sinopse ?? base.sinopse, capa_url: capa ?? base.capa_url }
 }
 
 // ---- Código de barras ----
 
-type Detector = { detect(fonte: ImageBitmapSource): Promise<{ rawValue: string; format: string }[]> }
+type Detector = {
+  detect(fonte: ImageBitmapSource): Promise<{ rawValue: string; format: string }[]>
+}
 let detector: Promise<Detector> | null = null
 
 /** Detector de EAN-13: o nativo (Android/Chrome) ou o WebAssembly embutido (iPhone). */
 export function detectorDeCodigo(): Promise<Detector> {
   detector ??= (async () => {
-    const nativo = (globalThis as { BarcodeDetector?: { new (o: object): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector
+    const nativo = (
+      globalThis as {
+        BarcodeDetector?: { new (o: object): Detector; getSupportedFormats(): Promise<string[]> }
+      }
+    ).BarcodeDetector
     if (nativo && (await nativo.getSupportedFormats()).includes('ean_13')) return new nativo({ formats: ['ean_13'] })
-    const [{ BarcodeDetector, prepareZXingModule }, { default: wasm }] = await Promise.all([
-      import('barcode-detector/ponyfill'),
-      import('zxing-wasm/reader/zxing_reader.wasm?url'),
-    ])
-    prepareZXingModule({ overrides: { locateFile: (p: string, prefixo: string) => (p.endsWith('.wasm') ? wasm : prefixo + p) } })
+    const [{ BarcodeDetector, prepareZXingModule }, { default: wasm }] = await Promise.all([import('barcode-detector/ponyfill'), import('zxing-wasm/reader/zxing_reader.wasm?url')])
+    prepareZXingModule({
+      overrides: {
+        locateFile: (p: string, prefixo: string) => (p.endsWith('.wasm') ? wasm : prefixo + p),
+      },
+    })
     return new BarcodeDetector({ formats: ['ean_13'] })
   })()
   return detector
@@ -278,12 +434,21 @@ async function base64(b: Blob): Promise<string> {
 export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livro' | null> {
   if (!navigator.onLine) return null
   try {
-    const { data, error } = await supabase.functions.invoke('ler-capa', { body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg' } })
+    const { data, error } = await supabase.functions.invoke('ler-capa', {
+      body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg' },
+    })
     if (error || !data) return null
     if (!data.achou) return 'nao-e-livro'
     return {
       // título pode vir vazio quando a foto é só da contracapa
- titulo: data.titulo, subtitulo: data.subtitulo, autores: data.autores ?? [], editora: data.editora, isbn: isbn13(data.isbn ?? ''), caixa: data.caixa ?? null, sinopse: resumir(data.texto_apresentacao) }
+      titulo: data.titulo,
+      subtitulo: data.subtitulo,
+      autores: data.autores ?? [],
+      editora: data.editora,
+      isbn: isbn13(data.isbn ?? ''),
+      caixa: data.caixa ?? null,
+      sinopse: resumir(data.texto_apresentacao),
+    }
   } catch {
     return null
   }
@@ -292,7 +457,10 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
 /** Entre os resultados da busca, o que é mesmo este livro (título igual e, se houver, mesmo autor). */
 export function oMesmoLivro(lido: LidoPelaIA, lista: Achado[]): Achado | null {
   const t = chave(lido.titulo)
-  const sobrenome = chave(lido.autores[0] ?? '').split(' ').pop() ?? ''
+  const sobrenome =
+    chave(lido.autores[0] ?? '')
+      .split(' ')
+      .pop() ?? ''
   return (
     lista.find((a) => {
       const ta = chave(a.titulo.split(':')[0])
@@ -318,7 +486,13 @@ export async function lerCapa(foto: Blob, progresso?: (p: number) => void): Prom
     type L = { text: string; confidence: number; bbox: { y0: number; y1: number } }
     const linhas: L[] = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines as unknown as L[]))
     const boas = linhas
-      .map((l) => ({ ...l, text: l.text.replace(/[^\p{L}\p{N}' :,.-]/gu, ' ').replace(/\s+/g, ' ').trim() }))
+      .map((l) => ({
+        ...l,
+        text: l.text
+          .replace(/[^\p{L}\p{N}' :,.-]/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      }))
       .filter((l) => l.confidence > 45 && /\p{L}{3,}/u.test(l.text))
       .sort((a, b) => b.bbox.y1 - b.bbox.y0 - (a.bbox.y1 - a.bbox.y0))
     return boas

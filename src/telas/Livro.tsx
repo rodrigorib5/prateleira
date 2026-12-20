@@ -1,5 +1,5 @@
-import { ArrowLeft, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowLeft, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
@@ -25,6 +25,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
   const [emprestando, setEmprestando] = useState(false)
   const fotoUrl = useFoto(ficha?.livro)
   const [resumoAberto, setResumoAberto] = useState(false)
+  const [ampliada, setAmpliada] = useState(false)
   // livros cadastrados antes (ou sem resumo/capa): tenta completar uma vez ao abrir a ficha
   useEffect(() => {
     if (ficha) void completarLivro(ficha.livro)
@@ -78,7 +79,13 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
       <main className="mx-auto max-w-[640px] px-4 pt-5 pb-16">
         <div className="flex gap-4">
           <div className="w-[38%] shrink-0">
-            <Capa livro={livro} className={emprestimo ? 'opacity-50' : ''} />
+            {fotoUrl || livro.capa_url ? (
+              <button type="button" onClick={() => setAmpliada(true)} aria-label="Ver a capa ampliada" className="block w-full cursor-zoom-in">
+                <Capa livro={livro} className={emprestimo ? 'opacity-50' : ''} />
+              </button>
+            ) : (
+              <Capa livro={livro} className={emprestimo ? 'opacity-50' : ''} />
+            )}
             {livro.capa_foto && livro.capa_url && (
               <button
                 type="button"
@@ -202,6 +209,8 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
         )}
       </main>
 
+      {ampliada && <CapaAmpliada url={(fotoUrl ?? livro.capa_url)!} titulo={livro.titulo} onFechar={() => setAmpliada(false)} />}
+
       <EscolherLugar
         aberta={movendo}
         lugares={acervo.lugares}
@@ -233,6 +242,25 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
           />
         )}
       </Folha>
+    </div>
+  )
+}
+
+/** A capa em tela cheia. Toque (ou Esc) fecha; o gesto de pinça amplia mais. */
+function CapaAmpliada({ url, titulo, onFechar }: { url: string; titulo: string; onFechar: () => void }) {
+  const fechar = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    fechar.current?.focus()
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onFechar()
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [onFechar])
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Capa de ${titulo}`} onClick={onFechar} className="capa-ampliada fixed inset-0 z-50 flex items-center justify-center bg-[#121212]/95 p-4">
+      <img src={url} alt={`Capa de ${titulo}`} referrerPolicy="no-referrer" className="max-h-full max-w-full object-contain shadow-[0_12px_40px_rgb(0_0_0/0.5)] [touch-action:pinch-zoom]" />
+      <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="pt-seguro absolute top-0 right-2 grid h-14 w-14 place-items-center text-[#f5f5f2]">
+        <X size={26} />
+      </button>
     </div>
   )
 }

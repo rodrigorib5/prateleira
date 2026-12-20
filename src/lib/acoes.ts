@@ -11,12 +11,13 @@ export async function salvarLivro(livro: Livro) {
   if (livro.lugar_id) await gravarMeta('ultimo-lugar', livro.lugar_id)
 }
 
-/** Busca resumo e capa real para um livro que ainda não tem. Tenta uma vez por livro (por aparelho). */
+/** Busca autoria, resumo e capa real para um livro que ainda não tem. Tenta uma vez por livro (por aparelho). */
 export async function completarLivro(livro: Livro) {
   const semResumo = !livro.sinopse
+  const semAutoria = !livro.autores.length
   const semCapaReal = !livro.capa_foto && (!livro.capa_url || livro.capa_url.includes('openlibrary.org'))
-  if ((!semResumo && !semCapaReal) || !navigator.onLine) return
-  const chave = `completado2:${livro.id}`
+  if ((!semResumo && !semCapaReal && !semAutoria) || !navigator.onLine) return
+  const chave = `completado3:${livro.id}`
   if (await lerMeta(chave)) return
   const novo = await completar({ ...livro, sinopse: livro.sinopse ?? null })
   // sem resumo nas bases: se a foto guardada for da contracapa, a sinopse impressa nela serve
@@ -26,13 +27,17 @@ export async function completarLivro(livro: Livro) {
     if (lido && lido !== 'nao-e-livro' && lido.sinopse) novo.sinopse = lido.sinopse
   }
   await gravarMeta(chave, true)
-  if (novo.sinopse === livro.sinopse && novo.capa_url === livro.capa_url) return
+  if (novo.sinopse === livro.sinopse && novo.capa_url === livro.capa_url && novo.autores.length === livro.autores.length) return
   // relê: a outra pessoa (ou você) pode ter editado enquanto buscava
   const atual = await banco.livros.get(livro.id)
   if (!atual || atual.deleted) return
   await salvar('livros', {
     ...atual,
     sinopse: atual.sinopse || novo.sinopse,
+    autores: atual.autores.length ? atual.autores : novo.autores,
+    editora: atual.editora ?? novo.editora,
+    ano: atual.ano ?? novo.ano,
+    paginas: atual.paginas ?? novo.paginas,
     capa_url: atual.capa_url === livro.capa_url ? novo.capa_url : atual.capa_url,
   })
 }
@@ -86,7 +91,6 @@ export async function salvarLeitura(livroId: string, slot: Slot, mudar: Partial<
   await salvar('leituras', l)
 }
 
-
 export async function criarLugar(tipo: TipoLugar, paiId: string | null, nome?: string): Promise<Lugar> {
   const irmaos = await banco.lugares.filter((l) => !l.deleted && l.tipo === tipo && l.pai_id === paiId).toArray()
   const ordem = irmaos.reduce((m, l) => Math.max(m, l.ordem), 0) + 1
@@ -113,10 +117,11 @@ export async function excluirLugar(l: Lugar) {
   let mudou = true
   while (mudou) {
     mudou = false
-    for (const x of todos) if (x.pai_id && ids.has(x.pai_id) && !ids.has(x.id)) {
-      ids.add(x.id)
-      mudou = true
-    }
+    for (const x of todos)
+      if (x.pai_id && ids.has(x.pai_id) && !ids.has(x.id)) {
+        ids.add(x.id)
+        mudou = true
+      }
   }
   const livros = await banco.livros.filter((b) => !b.deleted && !!b.lugar_id && ids.has(b.lugar_id)).toArray()
   for (const b of livros) await salvar('livros', { ...b, lugar_id: null })
@@ -128,6 +133,9 @@ export async function pessoasConhecidas(): Promise<{ pessoa: string; telefone: s
   const todos = await banco.emprestimos.filter((e) => !e.deleted).toArray()
   const m = new Map<string, { pessoa: string; telefone: string | null }>()
   for (const e of todos.sort((a, b) => a.emprestado_em.localeCompare(b.emprestado_em)))
-    m.set(e.pessoa.toLowerCase(), { pessoa: e.pessoa, telefone: e.telefone ?? m.get(e.pessoa.toLowerCase())?.telefone ?? null })
+    m.set(e.pessoa.toLowerCase(), {
+      pessoa: e.pessoa,
+      telefone: e.telefone ?? m.get(e.pessoa.toLowerCase())?.telefone ?? null,
+    })
   return [...m.values()]
 }

@@ -374,6 +374,8 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
 
   async function processar(f: File) {
     let pequena = await comprimir(f)
+    // para a IA, uma versão maior: o texto da capa e da contracapa fica legível
+    const paraIA = await comprimir(f, 1280).catch(() => pequena)
     setFoto(pequena)
     setLista([])
     // 1) se a foto pegou o código de barras, é o caminho mais certo
@@ -390,7 +392,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
           const dados = deAchado(a)
           if (!dados.sinopse) {
             setFase('ia')
-            const verso = await lerCapaComIA(pequena)
+            const verso = await lerCapaComIA(paraIA)
             if (verso && verso !== 'nao-e-livro' && verso.sinopse) dados.sinopse = verso.sinopse
           }
           return onAchado(dados, null)
@@ -401,7 +403,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
     }
     // 2) a IA olha a capa e diz que livro é; os dados completos vêm das bases de livros
     setFase('ia')
-    const lido = await lerCapaComIA(pequena)
+    const lido = await lerCapaComIA(paraIA)
     if (lido === 'nao-e-livro') {
       setTexto('')
       setLista([])

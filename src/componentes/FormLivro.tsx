@@ -1,5 +1,6 @@
-import { Camera, MapPin } from 'lucide-react'
+import { Camera, Loader2, MapPin, ScanText } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { lerCapaComIA } from '../lib/busca-livro'
 import { caminhoDe } from '../lib/ganchos'
 import { comprimir } from '../lib/imagem'
 import { isbn13 } from '../lib/texto'
@@ -47,6 +48,8 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
   const [fotoUrl, setFotoUrl] = useState<string | null>(null)
   const [erro, setErro] = useState('')
   const arquivo = useRef<HTMLInputElement>(null)
+  const verso = useRef<HTMLInputElement>(null)
+  const [lendoVerso, setLendoVerso] = useState<'' | 'lendo' | 'nada' | 'sem-ia'>('')
   const porId = new Map(lugares.map((l) => [l.id, l]))
 
   useEffect(() => {
@@ -57,6 +60,23 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
   }, [foto])
 
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value })
+
+  /** Foto da contracapa (ou orelha): a IA transcreve o resumo impresso e completa autoria e editora que faltarem. */
+  async function lerVerso(f: File) {
+    setLendoVerso('lendo')
+    // texto pequeno pede foto maior que a da capa
+    const lido = await lerCapaComIA(await comprimir(f, 1280)).catch(() => null)
+    if (!lido) return setLendoVerso('sem-ia')
+    if (lido === 'nao-e-livro' || (!lido.sinopse && !lido.autores.length)) return setLendoVerso('nada')
+    setD((atual) => ({
+      ...atual,
+      sinopse: lido.sinopse ?? atual.sinopse,
+      autores: atual.autores.trim() || lido.autores.join(', '),
+      editora: atual.editora.trim() || lido.editora || '',
+      isbn: atual.isbn.trim() || lido.isbn || '',
+    }))
+    setLendoVerso(lido.sinopse ? '' : 'nada')
+  }
 
   function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -139,17 +159,43 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       </div>
 
       <div>
-        <label htmlFor={`${u}-r`} className={rotulo}>
-          resumo
-        </label>
+        <div className="flex items-end justify-between gap-2">
+          <label htmlFor={`${u}-r`} className={rotulo}>
+            resumo
+          </label>
+          <button
+            type="button"
+            onClick={() => verso.current?.click()}
+            disabled={lendoVerso === 'lendo'}
+            className="-mt-2 mb-0.5 flex h-10 items-center gap-1.5 text-[14px] font-medium underline underline-offset-4 disabled:opacity-60"
+          >
+            {lendoVerso === 'lendo' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <ScanText size={16} aria-hidden="true" />}
+            {lendoVerso === 'lendo' ? 'lendo a contracapa…' : 'ler da contracapa'}
+          </button>
+          <input
+            ref={verso}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) void lerVerso(f)
+            }}
+          />
+        </div>
         <textarea
           id={`${u}-r`}
           value={d.sinopse}
           onChange={set('sinopse')}
           rows={d.sinopse ? 5 : 2}
-          placeholder="não achamos um resumo; escreva um, se quiser"
+          placeholder="não achamos um resumo: fotografe a contracapa ou escreva um"
           className="w-full bg-folha px-3 py-2.5 text-[16px] leading-relaxed ring-1 ring-tinta/25 outline-none focus:ring-2 focus:ring-v1"
         />
+        {lendoVerso === 'nada' && <p role="status" className="mt-1 text-[14px] text-tinta-2">Não achamos um resumo nessa foto. Tente a contracapa ou a orelha, com o texto inteiro e bem iluminado.</p>}
+        {lendoVerso === 'sem-ia' && <p role="status" className="mt-1 text-[14px] text-tinta-2">Não deu para ler agora (sem internet ou o limite de leituras do dia acabou).</p>}
       </div>
 
       <details className="group">

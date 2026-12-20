@@ -28,6 +28,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_KEY: ${{ vars.VITE_SUPABASE_KEY }}
+          # opcional: chave do Google Books (restrita ao site) para autoria e resumo
+          VITE_GOOGLE_BOOKS_KEY: ${{ vars.VITE_GOOGLE_BOOKS_KEY }}
       # rotas do app caem no index.html
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3

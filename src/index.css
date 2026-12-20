@@ -226,3 +226,23 @@ dialog.folha:not([open])::backdrop {
     animation-duration: 1ms !important;
   }
 }
+
+/* capa ampliada: aparece com um leve crescimento (sem movimento para quem pediu menos) */
+.capa-ampliada {
+  animation: capa-entra 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.capa-ampliada img {
+  animation: capa-cresce 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes capa-entra {
+  from { opacity: 0; }
+}
+@keyframes capa-cresce {
+  from { transform: scale(0.92); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capa-ampliada,
+  .capa-ampliada img {
+    animation: none;
+  }
+}
