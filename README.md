@@ -5,27 +5,55 @@ Um app para o casal, instalável no celular (PWA), que funciona sem internet e s
 
 ## O que faz
 
-- **Cadastrar livro** de quatro jeitos:
-  - lendo o código de barras com a câmera;
-  - por foto (acha o código de barras na foto ou lê o título da capa, e guarda a foto como capa do exemplar de vocês);
+- **Cadastrar livro** de cinco jeitos:
+  - lendo o código de barras com a câmera (com plano B: uma foto do código pela câmera do celular);
+  - por foto da capa: acha o código de barras na foto ou a IA lê título e autoria, e a foto vira a capa do exemplar de vocês;
+  - por foto da estante: a IA lê as lombadas de uma prateleira inteira e você confere a lista antes de salvar;
   - por busca de título ou autor;
-  - à mão.
+  - à mão. O botão "ler da contracapa" transcreve o resumo impresso e completa autoria e tradução.
+
   A barra "vai para" define a prateleira de uma leva inteira. O modo "em série" salva sozinho a cada código lido.
-- **Acervo** com busca sem acento: por título, autor, ISBN ou pessoa que pegou emprestado. Filtros por empréstimo, leitura e cômodo.
+  O botão "quero ter" manda o livro para a **lista de desejos** (sem lugar na casa); quando ele chegar, "chegou: guardar" o põe na estante.
+- **Acervo** com busca sem acento, inclusive por voz: título, autor, ISBN ou pessoa que pegou emprestado.
+  Filtros por empréstimo, leitura, cômodo, novos da semana e lista de desejos; ordem por cadastro, título ou sobrenome do autor.
+- **Ficha do livro**: autoria e tradução separadas, resumo, data de cadastro e quem cadastrou, capa ampliada ao tocar.
 - **Casa**: as estantes desenhadas com as lombadas. Um livro emprestado aparece como vão tracejado laranja no lugar dele.
 - **Empréstimos** com histórico. O botão "cobrar" abre o WhatsApp com a mensagem pronta.
-- **Leitura** de cada pessoa (quero ler / lendo / lido), estrelas e nota.
+  Cada celular pode ligar o **aviso de empréstimo esquecido** (notificação depois de 2 semanas, 1 ou 2 meses).
+- **Leitura** de cada pessoa (quero ler / lendo / lido), estrelas e nota, e a **retrospectiva do ano** na aba nós.
 - **Exportar CSV** do acervo (na aba nós).
 
-Os dados de livros vêm da [BrasilAPI](https://brasilapi.com.br/) (ISBN) e da [Open Library](https://openlibrary.org/) (busca e capas). A leitura da capa usa o Tesseract, que roda no próprio celular.
+## De onde vêm os dados
+
+- [BrasilAPI](https://brasilapi.com.br/) (ISBN de editoras brasileiras), [Google Books](https://developers.google.com/books) e [Open Library](https://openlibrary.org/): título, autoria, editora, páginas, resumo e capa. Uma base completa o que falta na outra.
+- Wikipédia em português: resumo, quando as bases não têm.
+- **Gemini** (modelos lite, pela função `ler-capa`): lê a capa, a contracapa e as lombadas. A chave fica só no servidor, e cada casa tem um limite diário de leituras (`IA_LIMITE_DIA`, padrão 40).
+- Sem internet ou sem cota da IA, a leitura da capa cai no Tesseract, que roda no próprio celular.
 
 ## Custo zero
 
 - Site: GitHub Pages.
-- Banco, login e fotos: Supabase no plano grátis.
+- Banco, login, fotos e funções: Supabase no plano grátis.
   - Todas as tabelas e o depósito de capas têm RLS: cada casa só enxerga o que é dela.
   - Cada casa tem no máximo duas pessoas, que entram por código de convite.
-- O workflow `manter-supabase-ativo` consulta o banco uma vez por dia, para o plano grátis não pausar o projeto.
+- Robôs do GitHub Actions:
+  - `manter-supabase-ativo` consulta o banco uma vez por dia, para o plano grátis não pausar o projeto;
+  - `avisar-emprestimos` chama, às 9h de Brasília, a função que manda os avisos de empréstimo esquecido.
+
+## Configuração
+
+Variáveis do GitHub (públicas, entram no site): `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`, `VITE_GOOGLE_BOOKS_KEY` (chave restrita ao site e à Books API) e `VITE_VAPID_PUBLICA` (chave pública dos avisos).
+
+Segredo do GitHub: `AVISOS_SEGREDO`, o mesmo valor do segredo de mesmo nome no Supabase.
+
+Segredos do Supabase (`supabase secrets set`):
+
+| segredo | para quê |
+| --- | --- |
+| `GEMINI_API_KEY` | leitura de capa, contracapa e lombadas |
+| `IA_LIMITE_DIA` | opcional: leituras por casa por dia (padrão 40, no máximo 100) |
+| `VAPID_CHAVES` | par de chaves VAPID (JWK) dos avisos |
+| `AVISOS_SEGREDO` | o robô diário prova que é ele |
 
 ## Rodar localmente
 
@@ -47,6 +75,7 @@ APP=http://localhost:5191/prateleira/ node scripts/teste-local.mjs /tmp/capturas
 
 ```bash
 scripts/publicar-supabase.sh <ref-do-projeto>   # migrations, config de login, variáveis do GitHub e deploy
+supabase functions deploy ler-capa avisar-emprestimos
 ```
 
 O login é por e-mail e senha, e não depende de e-mail chegar. Para também mandar código por e-mail pelo Gmail, rode `scripts/ligar-email-gmail.sh`. Ele pede uma senha de app do Google, que você digita no seu terminal.

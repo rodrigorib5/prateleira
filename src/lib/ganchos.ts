@@ -54,7 +54,10 @@ export interface Ficha {
 }
 
 export interface Acervo {
+  /** os livros que vocês têm */
   fichas: Ficha[]
+  /** lista de desejos: ainda não têm */
+  desejos: Ficha[]
   porId: Map<string, Ficha>
   lugares: Lugar[]
   lugarPorId: Map<string, Lugar>
@@ -83,7 +86,7 @@ export function useAcervo(): Acervo | undefined {
     const abertos = new Map(emprestimos.filter((e) => !e.devolvido_em).map((e) => [e.livro_id, e]))
     const leiturasPor = new Map<string, Leitura[]>()
     for (const l of leituras) leiturasPor.set(l.livro_id, [...(leiturasPor.get(l.livro_id) ?? []), l])
-    const fichas = livros
+    const todas = livros
       .sort((a, b) => (b.created_at ?? b.updated_at ?? '').localeCompare(a.created_at ?? a.updated_at ?? ''))
       .map((livro) => ({
         livro,
@@ -91,7 +94,9 @@ export function useAcervo(): Acervo | undefined {
         leituras: leiturasPor.get(livro.id) ?? [],
         caminho: caminhoDe(livro.lugar_id, lugarPorId),
       }))
-    return { fichas, porId: new Map(fichas.map((f) => [f.livro.id, f])), lugares, lugarPorId, emprestimos }
+    const fichas = todas.filter((f) => !f.livro.desejo)
+    const desejos = todas.filter((f) => f.livro.desejo)
+    return { fichas, desejos, porId: new Map(todas.map((f) => [f.livro.id, f])), lugares, lugarPorId, emprestimos }
   }, [])
 }
 

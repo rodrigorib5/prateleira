@@ -1,13 +1,13 @@
-import { ArrowLeft, Camera, Keyboard, Loader2, MapPin, ScanBarcode, Search } from 'lucide-react'
+import { ArrowLeft, Camera, Gift, Keyboard, Library, Loader2, MapPin, ScanBarcode, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Capa, CapaImagem } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
 import { FormLivro, type Rascunho } from '../componentes/FormLivro'
 import { Scanner } from '../componentes/Scanner'
-import { novoId, salvarLivro } from '../lib/acoes'
+import { chegouEmCasa, novoId, salvarLivro } from '../lib/acoes'
 import { lerMeta } from '../lib/banco'
-import { completar, lerCapa, lerCapaComIA, lerIsbn, oMesmoLivro, porIsbn, porTexto, type Achado } from '../lib/busca-livro'
+import { completar, lerCapa, lerCapaComIA, lerIsbn, lerLombadas, oMesmoLivro, porIsbn, porTexto, type Achado, type Lombada } from '../lib/busca-livro'
 import { caminhoDe, type Acervo, type Ficha } from '../lib/ganchos'
 import { comprimir, recortarCapa } from '../lib/imagem'
 import { guardarFoto } from '../lib/sincronia'
@@ -30,11 +30,12 @@ type Etapa =
   | { tipo: 'repetido'; ficha: Ficha; dados: Rascunho; foto: Blob | null }
   | { tipo: 'nao-achou'; isbn: string }
 
-const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null, sinopse: null }
+const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], traducao: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null, sinopse: null }
 const deAchado = (a: Achado): Rascunho => ({
   titulo: a.titulo,
   subtitulo: a.subtitulo,
   autores: a.autores,
+  traducao: [],
   editora: a.editora,
   ano: a.ano,
   paginas: a.paginas,
@@ -47,6 +48,7 @@ const deAchado = (a: Achado): Rascunho => ({
 const MODOS: { id: ModoCadastro; rotulo: string; Icone: typeof Search }[] = [
   { id: 'codigo', rotulo: 'código', Icone: ScanBarcode },
   { id: 'foto', rotulo: 'foto', Icone: Camera },
+  { id: 'estante', rotulo: 'estante', Icone: Library },
   { id: 'busca', rotulo: 'busca', Icone: Search },
   { id: 'manual', rotulo: 'à mão', Icone: Keyboard },
 ]
@@ -54,6 +56,9 @@ const MODOS: { id: ModoCadastro; rotulo: string; Icone: typeof Search }[] = [
 export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir }: Props) {
   const [modo, setModo] = useState<ModoCadastro>(modoInicial)
   const [serie, setSerie] = useState(false)
+  // "quero ter": o livro vai para a lista de desejos, sem lugar na casa
+  const [paraDesejo, setParaDesejo] = useState(false)
+  const desejo = paraDesejo && modo !== 'estante'
   const [lugar, setLugar] = useState<string | null>(null)
   const [escolhendo, setEscolhendo] = useState(false)
   const [etapa, setEtapa] = useState<Etapa>(modoInicial === 'manual' ? { tipo: 'revisar', id: novoId(), dados: vazio, foto: null } : { tipo: 'procurar' })
@@ -75,7 +80,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
 
   function jaTemos(d: Rascunho): Ficha | undefined {
     const t = normalizar(d.titulo)
-    return acervo.fichas.find((f) => (d.isbn && f.livro.isbn === d.isbn) || (!d.isbn && normalizar(f.livro.titulo) === t))
+    return [...acervo.fichas, ...acervo.desejos].find((f) => (d.isbn && f.livro.isbn === d.isbn) || (!d.isbn && normalizar(f.livro.titulo) === t))
   }
 
   /** Achou os dados: confere repetido; em série salva direto, senão mostra para revisar. */
@@ -84,18 +89,29 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
     if (rep) return setEtapa({ tipo: 'repetido', ficha: rep, dados: achado, foto })
     setEtapa({ tipo: 'buscando', texto: 'procurando a capa e um resumo…' })
     const dados = await completar(achado)
-    if (serie && modo === 'codigo') return void gravar(novoId(), dados, lugar, foto)
+    if (serie && modo === 'codigo' && !desejo) return void gravar(novoId(), dados, lugar, foto)
     setEtapa({ tipo: 'revisar', id: novoId(), dados, foto })
   }
 
   async function gravar(id: string, dados: Rascunho, lugarId: string | null, foto: Blob | null | undefined) {
-    const livro: Livro = { id, ...dados, capa_foto: !!foto, lugar_id: lugarId, notas: null, deleted: false }
+    const livro: Livro = { id, ...dados, capa_foto: !!foto, lugar_id: desejo ? null : lugarId, desejo, notas: null, deleted: false }
     await salvarLivro(livro)
     if (foto) await guardarFoto(id, foto)
-    if (lugarId) setLugar(lugarId)
+    if (lugarId && !desejo) setLugar(lugarId)
     setContagem((c) => c + 1)
-    setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: dados.titulo }])
+    setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: desejo ? `${dados.titulo} (quero ter)` : dados.titulo }])
     setEtapa(modo === 'manual' ? { tipo: 'revisar', id: novoId(), dados: vazio, foto: null } : { tipo: 'procurar' })
+  }
+
+  /** Vários de uma vez (foto da estante): todos para o lugar da barra "vai para". */
+  async function gravarVarios(lista: { dados: Rascunho; desejado?: Livro }[]) {
+    for (const { dados, desejado } of lista) {
+      // estava na lista de desejos: chegou, não duplica
+      if (desejado) await chegouEmCasa(desejado, lugar)
+      else await salvarLivro({ id: novoId(), ...dados, capa_foto: false, lugar_id: lugar, desejo: false, notas: null, deleted: false })
+    }
+    setContagem((c) => c + lista.length)
+    setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: lista.length === 1 ? lista[0].dados.titulo : `${lista.length} livros` }])
   }
 
   async function porCodigo(isbn: string) {
@@ -117,7 +133,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
           <h1 className="flex-1 text-[22px] font-semibold">cadastrar</h1>
           {contagem > 0 && <span className="text-[14px] opacity-80">{contagem} nesta leva</span>}
         </div>
-        <div role="tablist" aria-label="Como cadastrar" className="mt-1 grid grid-cols-4 gap-1">
+        <div role="tablist" aria-label="Como cadastrar" className="mt-1 grid grid-cols-5 gap-1">
           {MODOS.map((m) => (
             <button
               key={m.id}
@@ -135,12 +151,30 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
       </header>
 
       <div className="flex items-center gap-2 border-b border-filete px-4 py-2">
-        <button type="button" onClick={() => setEscolhendo(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
-          <MapPin size={18} aria-hidden="true" className="shrink-0" />
-          <span className="shrink-0 text-[13px] whitespace-nowrap text-tinta-2">vai para</span>
-          <Endereco caminho={caminho} compacto className="min-w-0 text-[15px] font-medium" />
-        </button>
-        {modo === 'codigo' && (
+        {desejo ? (
+          <p className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
+            <Gift size={18} aria-hidden="true" className="shrink-0" />
+            <span className="shrink-0 text-[13px] whitespace-nowrap text-tinta-2">vai para</span>
+            <span className="truncate text-[15px] font-medium">a lista de desejos</span>
+          </p>
+        ) : (
+          <button type="button" onClick={() => setEscolhendo(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
+            <MapPin size={18} aria-hidden="true" className="shrink-0" />
+            <span className="shrink-0 text-[13px] whitespace-nowrap text-tinta-2">vai para</span>
+            <Endereco caminho={caminho} compacto className="min-w-0 text-[15px] font-medium" />
+          </button>
+        )}
+        {modo !== 'estante' && (
+          <button
+            type="button"
+            aria-pressed={desejo}
+            onClick={() => setParaDesejo(!paraDesejo)}
+            className={`h-9 shrink-0 px-2.5 text-[14px] font-medium whitespace-nowrap ${desejo ? 'bg-tinta text-papel' : 'ring-1 ring-tinta/30 ring-inset'}`}
+          >
+            quero ter
+          </button>
+        )}
+        {modo === 'codigo' && !desejo && (
           <label className="flex h-11 shrink-0 items-center gap-2 text-[14px] font-medium">
             <input
               type="checkbox"
@@ -160,11 +194,12 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
             <div className={etapa.tipo === 'procurar' || etapa.tipo === 'buscando' ? '' : 'hidden'}>
               <Scanner ativo={etapa.tipo === 'procurar'} onIsbn={(i) => void porCodigo(i)} />
             </div>
-            {serie && <p className="mt-2 text-[14px] text-tinta-2">Em série: cada livro lido é salvo direto em “{caminho.map((l) => l.nome).join(' › ') || 'sem lugar'}”. Repetidos param para você decidir.</p>}
+            {serie && !desejo && <p className="mt-2 text-[14px] text-tinta-2">Em série: cada livro lido é salvo direto em “{caminho.map((l) => l.nome).join(' › ') || 'sem lugar'}”. Repetidos param para você decidir.</p>}
             {etapa.tipo === 'procurar' && <DigitarIsbn onIsbn={(i) => void porCodigo(i)} />}
           </>
         )}
         {modo === 'foto' && etapa.tipo === 'procurar' && <PelaFoto onAchado={(d, f) => void encontrado(d, f)} />}
+        {modo === 'estante' && <PelaEstante jaTemos={jaTemos} destino={caminho.map((l) => l.nome.toLowerCase()).join(' › ') || 'sem lugar'} onSalvar={gravarVarios} />}
         {modo === 'busca' && etapa.tipo === 'procurar' && <PelaBusca inicial={termoInicial} onAchado={(d) => void encontrado(d, null)} onManual={(t) => setEtapa({ tipo: 'revisar', id: novoId(), dados: { ...vazio, titulo: t }, foto: null })} />}
 
         {etapa.tipo === 'buscando' && (
@@ -188,7 +223,43 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
           </section>
         )}
 
-        {etapa.tipo === 'repetido' && (
+        {etapa.tipo === 'repetido' && etapa.ficha.livro.desejo && (
+          <section className="mt-4 border-t-2 border-tinta pt-3" aria-live="polite">
+            <p className="text-[20px] font-semibold">está na lista de desejos.</p>
+            <div className="mt-3 flex gap-3">
+              <Capa livro={etapa.ficha.livro} className="w-16 shrink-0" />
+              <p className="min-w-0 text-[17px] font-medium">{etapa.ficha.livro.titulo}</p>
+            </div>
+            {desejo ? (
+              <button type="button" onClick={() => setEtapa({ tipo: 'procurar' })} className="mt-4 h-12 w-full bg-tinta text-[16px] font-semibold text-papel">
+                ok, já está lá
+              </button>
+            ) : (
+              <div className="mt-4 flex gap-2">
+                <button type="button" onClick={() => setEtapa({ tipo: 'procurar' })} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+                  pular
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const f = etapa.ficha
+                    void chegouEmCasa({ ...f.livro, capa_foto: f.livro.capa_foto || !!etapa.foto }, lugar).then(() => {
+                      if (etapa.foto) void guardarFoto(f.livro.id, etapa.foto)
+                      setContagem((c) => c + 1)
+                      setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: f.livro.titulo }])
+                      setEtapa({ tipo: 'procurar' })
+                    })
+                  }}
+                  className="h-12 flex-[2] bg-tinta text-[16px] font-semibold text-papel"
+                >
+                  chegou: guardar
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {etapa.tipo === 'repetido' && !etapa.ficha.livro.desejo && (
           <section className="mt-4 border-t-2 border-fora pt-3" aria-live="polite">
             <p className="text-[20px] font-semibold">vocês já têm este livro.</p>
             <button type="button" onClick={() => onAbrir(etapa.ficha.livro.id)} className="mt-3 flex w-full gap-3 text-left">
@@ -222,7 +293,8 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
               fotoInicial={etapa.foto}
               lugarId={lugar}
               lugares={acervo.lugares}
-              rotuloSalvar="salvar no acervo"
+              rotuloSalvar={desejo ? 'pôr na lista de desejos' : 'salvar no acervo'}
+              semLugar={desejo}
               onSalvar={(d, l, f) => void gravar(etapa.id, d, l, f)}
               onCancelar={modo === 'manual' ? undefined : () => setEtapa({ tipo: 'procurar' })}
               rotuloCancelar={modo === 'codigo' ? 'ler outro' : 'voltar'}
@@ -419,14 +491,14 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
       setTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       if (lido.isbn) {
         const a = await porIsbn(lido.isbn)
-        if (a) return onAchado({ ...deAchado(a), sinopse: a.sinopse ?? lido.sinopse }, pequena)
+        if (a) return onAchado({ ...deAchado(a), autores: lido.autores.length ? lido.autores : a.autores, traducao: lido.traducao, sinopse: a.sinopse ?? lido.sinopse }, pequena)
       }
       setFase('buscando')
       const lista = await porTexto([lido.titulo, lido.autores[0]].filter(Boolean).join(' '))
       const mesmo = oMesmoLivro(lido, lista)
       // a base de livros tem a grafia certa e o isbn; a capa completa o que faltar
-      if (mesmo) return onAchado({ ...deAchado(mesmo), sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
-      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, editora: lido.editora, sinopse: lido.sinopse }, pequena)
+      if (mesmo) return onAchado({ ...deAchado(mesmo), autores: lido.autores.length ? lido.autores : mesmo.autores, traducao: lido.traducao, sinopse: mesmo.sinopse ?? lido.sinopse, subtitulo: mesmo.subtitulo ?? lido.subtitulo, editora: mesmo.editora ?? lido.editora }, pequena)
+      return onAchado({ ...vazio, titulo: lido.titulo, subtitulo: lido.subtitulo, autores: lido.autores, traducao: lido.traducao, editora: lido.editora, sinopse: lido.sinopse }, pequena)
     }
     // 3) sem IA (sem internet ou limite do dia): lê o texto grande da capa no próprio celular
     setFase('lendo')
@@ -516,6 +588,164 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
           <button type="button" onClick={() => onAchado({ ...vazio, titulo: texto.slice(0, 80) }, foto)} className="mt-3 h-12 w-full text-[16px] font-medium ring-1 ring-tinta ring-inset">
             nenhum desses: preencher à mão
           </button>
+        </>
+      )}
+    </section>
+  )
+}
+
+interface ItemEstante {
+  chave: string
+  lido: Lombada
+  dados: Rascunho | null // null enquanto procura nas bases
+  achado: boolean // false = as bases não têm: salva com o que a lombada diz
+  repetido: Ficha | undefined
+  marcado: boolean
+}
+
+/** Foto de uma prateleira: a IA lê as lombadas, o app procura cada livro e você confere antes de salvar. */
+function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) => Ficha | undefined; destino: string; onSalvar: (lista: { dados: Rascunho; desejado?: Livro }[]) => Promise<void> }) {
+  const arquivo = useRef<HTMLInputElement>(null)
+  const [url, setUrl] = useState<string | null>(null)
+  const [fase, setFase] = useState<'parado' | 'lendo' | 'pronto' | 'sem-ia' | 'nada' | 'salvando'>('parado')
+  const [itens, setItens] = useState<ItemEstante[]>([])
+  const rodada = useRef(0)
+
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
+
+  async function processar(f: File) {
+    const minha = ++rodada.current
+    setUrl(URL.createObjectURL(f))
+    setItens([])
+    setFase('lendo')
+    // lombadas têm letra pequena: a foto vai maior que a da capa
+    const foto = await comprimir(f, 1600)
+    const lidos = await lerLombadas(foto)
+    if (minha !== rodada.current) return
+    if (lidos === null) return setFase('sem-ia')
+    if (!lidos.length) return setFase('nada')
+    const novos: ItemEstante[] = lidos.map((l, i) => ({ chave: `${i}-${l.titulo}`, lido: l, dados: null, achado: false, repetido: undefined, marcado: true }))
+    setItens(novos)
+    setFase('pronto')
+    // procura três por vez, para não engasgar as bases
+    let proximo = 0
+    const trabalhar = async () => {
+      while (proximo < novos.length) {
+        const item = novos[proximo++]
+        const lista = await porTexto([item.lido.titulo, item.lido.autores[0]].filter(Boolean).join(' ')).catch(() => [])
+        const mesmo = oMesmoLivro(item.lido, lista)
+        const dados: Rascunho = mesmo
+          ? { ...deAchado(mesmo), autores: item.lido.autores.length ? item.lido.autores : mesmo.autores }
+          : { ...vazio, titulo: item.lido.titulo, autores: item.lido.autores, editora: item.lido.editora }
+        const repetido = jaTemos(dados)
+        if (minha !== rodada.current) return
+        // já no acervo: desmarcado; na lista de desejos: marcado (salvar = chegou em casa)
+        setItens((atual) => atual.map((x) => (x.chave === item.chave ? { ...x, dados, achado: !!mesmo, repetido, marcado: !repetido || !!repetido.livro.desejo } : x)))
+      }
+    }
+    await Promise.all([trabalhar(), trabalhar(), trabalhar()])
+  }
+
+  const marcados = itens.filter((i) => i.marcado)
+  const procurando = itens.some((i) => !i.dados)
+
+  async function salvar() {
+    setFase('salvando')
+    await onSalvar(
+      marcados.map((i) => ({
+        dados: i.dados ?? { ...vazio, titulo: i.lido.titulo, autores: i.lido.autores, editora: i.lido.editora },
+        desejado: i.repetido?.livro.desejo ? i.repetido.livro : undefined,
+      })),
+    )
+    setItens([])
+    setUrl(null)
+    setFase('parado')
+  }
+
+  return (
+    <section>
+      <input
+        ref={arquivo}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void processar(f)
+        }}
+      />
+      {!url ? (
+        <>
+          <button type="button" onClick={() => arquivo.current?.click()} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 bg-bloco text-bloco-tinta">
+            <Library size={40} strokeWidth={1.5} aria-hidden="true" />
+            <span className="text-[20px] font-medium">fotografar a prateleira</span>
+          </button>
+          <p className="mt-3 text-[15px] text-tinta-2">Uma prateleira por foto, de frente e com as lombadas legíveis. A IA lê os títulos, o app procura cada livro e você confere antes de salvar tudo em “{destino}”.</p>
+        </>
+      ) : (
+        <>
+          <div className="flex items-start gap-3">
+            <img src={url} alt="Foto da prateleira" className="h-24 w-32 shrink-0 object-cover ring-1 ring-tinta/15" />
+            <div className="min-w-0 flex-1">
+              {fase === 'lendo' && (
+                <p role="status" className="flex items-center gap-2 text-[16px]">
+                  <Loader2 size={20} className="animate-spin" aria-hidden="true" /> lendo as lombadas…
+                </p>
+              )}
+              {fase === 'sem-ia' && <p className="text-[15px]">Não deu para ler agora (sem internet ou o limite de leituras do dia acabou).</p>}
+              {fase === 'nada' && <p className="text-[15px]">Não achamos lombadas legíveis. Chegue mais perto, com mais luz, uma prateleira por vez.</p>}
+              {(fase === 'pronto' || fase === 'salvando') && (
+                <p role="status" className="text-[16px]">
+                  <strong className="font-semibold">{itens.length}</strong> {itens.length === 1 ? 'livro lido' : 'livros lidos'}
+                  {procurando && ' · procurando os dados…'}
+                </p>
+              )}
+              <button type="button" onClick={() => arquivo.current?.click()} disabled={fase === 'lendo' || fase === 'salvando'} className="mt-1 h-10 text-[15px] font-medium underline underline-offset-4 disabled:opacity-50">
+                tirar outra foto
+              </button>
+            </div>
+          </div>
+
+          {itens.length > 0 && (
+            <>
+              <ul className="mt-4 divide-y divide-filete border-y border-filete">
+                {itens.map((i) => {
+                  const d = i.dados
+                  return (
+                    <li key={i.chave}>
+                      <label className="flex cursor-pointer items-center gap-3 py-2.5">
+                        <input
+                          type="checkbox"
+                          checked={i.marcado}
+                          onChange={(e) => setItens((atual) => atual.map((x) => (x.chave === i.chave ? { ...x, marcado: e.target.checked } : x)))}
+                          className="grid h-6 w-6 shrink-0 appearance-none place-content-center rounded-none border border-tinta bg-papel before:h-3 before:w-3 before:bg-tinta before:opacity-0 before:content-[''] checked:before:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                        />
+                        <CapaImagem id={i.chave} titulo={d?.titulo ?? i.lido.titulo} autor={(d?.autores ?? i.lido.autores)[0]} url={d?.capa_url} className="w-10 shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[16px] leading-tight font-medium">{d?.titulo ?? i.lido.titulo}</span>
+                          <span className="mt-0.5 block truncate text-[13px] text-tinta-2">{(d?.autores ?? i.lido.autores).join(', ') || 'autoria não lida'}</span>
+                          {!d && <span className="block text-[13px] text-tinta-2">procurando…</span>}
+                          {d && i.repetido && <span className="block text-[13px] font-semibold text-fora-tinta">{i.repetido.livro.desejo ? 'estava na lista de desejos: sai de lá' : 'já está no acervo'}</span>}
+                          {d && !i.repetido && !i.achado && <span className="block text-[13px] text-tinta-2">não está nas bases: salva com o que a lombada diz</span>}
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+              <button
+                type="button"
+                onClick={() => void salvar()}
+                disabled={!marcados.length || procurando || fase === 'salvando'}
+                className="mt-4 h-14 w-full bg-tinta text-[17px] font-semibold text-papel disabled:opacity-40"
+              >
+                {fase === 'salvando' ? 'salvando…' : procurando ? 'procurando os dados…' : `salvar ${marcados.length === 1 ? '1 livro' : `${marcados.length} livros`} em ${destino}`}
+              </button>
+            </>
+          )}
         </>
       )}
     </section>

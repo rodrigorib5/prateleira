@@ -480,6 +480,10 @@
     "ler-capa": {
       // O JWT do usuário é conferido dentro da função (via usar_ia)
       "verify_jwt": false
+    },
+    "avisar-emprestimos": {
+      // Chamada pelo robô diário do GitHub (com segredo) ou pelo app (JWT, para o aviso de teste)
+      "verify_jwt": false
     }
   },
 

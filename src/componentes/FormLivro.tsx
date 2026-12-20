@@ -9,7 +9,7 @@ import { CapaImagem } from './Capa'
 import { Endereco } from './Endereco'
 import { EscolherLugar } from './EscolherLugar'
 
-export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
+export type Rascunho = Pick<Livro, 'titulo' | 'subtitulo' | 'autores' | 'traducao' | 'editora' | 'ano' | 'paginas' | 'isbn' | 'altura_cm' | 'capa_url' | 'sinopse'>
 
 interface Props {
   id: string
@@ -22,18 +22,21 @@ interface Props {
   onSalvar: (dados: Rascunho, lugarId: string | null, foto: Blob | null | undefined) => void
   onCancelar?: () => void
   rotuloCancelar?: string
+  /** lista de desejos: o livro ainda não tem lugar na casa */
+  semLugar?: boolean
 }
 
 const campo = 'h-12 w-full bg-folha px-3 text-[17px] ring-1 ring-tinta/25 outline-none focus:ring-2 focus:ring-v1'
 const rotulo = 'mb-1 block text-[13px] font-semibold text-tinta-2'
 
 /** Dados do exemplar: revisa o que foi encontrado (ou preenche à mão) e escolhe o lugar. */
-export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lugares, rotuloSalvar, onSalvar, onCancelar, rotuloCancelar }: Props) {
+export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lugares, rotuloSalvar, onSalvar, onCancelar, rotuloCancelar, semLugar }: Props) {
   const u = useId()
   const [d, setD] = useState({
     titulo: inicial.titulo,
     subtitulo: inicial.subtitulo ?? '',
     autores: inicial.autores.join(', '),
+    traducao: (inicial.traducao ?? []).join(', '),
     editora: inicial.editora ?? '',
     ano: inicial.ano ? String(inicial.ano) : '',
     paginas: inicial.paginas ? String(inicial.paginas) : '',
@@ -72,6 +75,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       ...atual,
       sinopse: lido.sinopse ?? atual.sinopse,
       autores: atual.autores.trim() || lido.autores.join(', '),
+      traducao: atual.traducao.trim() || lido.traducao.join(', '),
       editora: atual.editora.trim() || lido.editora || '',
       isbn: atual.isbn.trim() || lido.isbn || '',
     }))
@@ -95,6 +99,11 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
           .map((a) => a.trim())
           .filter(Boolean)
           .slice(0, 12),
+        traducao: d.traducao
+          .split(/[,;\n]/)
+          .map((a) => a.trim())
+          .filter(Boolean)
+          .slice(0, 6),
         editora: d.editora.trim() || null,
         ano: ano && ano >= 1400 && ano <= 2200 ? ano : null,
         paginas: paginas && paginas > 0 && paginas < 20000 ? paginas : null,
@@ -149,14 +158,14 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
         </div>
       </div>
 
-      <div>
+      {!semLugar && <div>
         <span className={rotulo}>onde vai ficar</span>
         <button type="button" onClick={() => setEscolhendo(true)} className="flex min-h-14 w-full items-center gap-3 bg-folha px-3 py-2 text-left ring-1 ring-tinta/25">
           <MapPin size={20} aria-hidden="true" className="shrink-0" />
           <Endereco caminho={caminhoDe(lugar, porId)} className="min-w-0 flex-1 text-[16px]" />
           <span className="text-[14px] font-medium underline underline-offset-4">mudar</span>
         </button>
-      </div>
+      </div>}
 
       <div>
         <div className="flex items-end justify-between gap-2">
@@ -199,13 +208,19 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       </div>
 
       <details className="group">
-        <summary className="flex h-11 cursor-pointer list-none items-center text-[15px] font-medium underline underline-offset-4">mais dados (editora, ano, isbn…)</summary>
+        <summary className="flex h-11 cursor-pointer list-none items-center text-[15px] font-medium underline underline-offset-4">mais dados (tradução, editora, ano, isbn…)</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">
           <div className="col-span-2">
             <label htmlFor={`${u}-s`} className={rotulo}>
               subtítulo
             </label>
             <input id={`${u}-s`} value={d.subtitulo} onChange={set('subtitulo')} className={campo} />
+          </div>
+          <div className="col-span-2">
+            <label htmlFor={`${u}-tr`} className={rotulo}>
+              tradução
+            </label>
+            <input id={`${u}-tr`} value={d.traducao} onChange={set('traducao')} placeholder="quem traduziu, separe com vírgula" className={campo} />
           </div>
           <div className="col-span-2">
             <label htmlFor={`${u}-e`} className={rotulo}>

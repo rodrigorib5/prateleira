@@ -1,5 +1,6 @@
 // Lê a foto da capa com o Gemini e devolve título, autoria, editora e ISBN (se aparecer).
-// POST /functions/v1/ler-capa  { imagem: <base64>, tipo: "image/webp" }   (JWT do usuário)
+// POST /functions/v1/ler-capa  { imagem: <base64>, tipo: "image/webp", modo?: "capa" | "lombadas" }   (JWT do usuário)
+// modo "lombadas": foto de uma prateleira; devolve a lista dos livros pelas lombadas.
 // A chave fica só aqui (segredo GEMINI_API_KEY); o app nunca a vê.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -16,7 +17,12 @@ const ESQUEMA = {
     eh_livro: { type: "boolean", description: "true se a foto mostra a capa (ou lombada/contracapa) de um livro" },
     titulo: { type: "string", description: "título como impresso, sem subtítulo" },
     subtitulo: { type: "string" },
-    autores: { type: "array", items: { type: "string" } },
+    autores: {
+      type: "array",
+      items: { type: "string" },
+      description: "só quem escreveu a obra; sem tradução, ilustração, organização, prefácio ou adaptação",
+    },
+    traducao: { type: "array", items: { type: "string" }, description: "nomes de quem traduziu, se impressos ('tradução de…'); senão vazio" },
     editora: { type: "string" },
     isbn: { type: "string", description: "só se estiver legível na foto; senão vazio" },
     texto_apresentacao: {
@@ -33,9 +39,35 @@ const ESQUEMA = {
   required: ["eh_livro", "titulo", "autores"],
 };
 
+const ESQUEMA_LOMBADAS = {
+  type: "object",
+  properties: {
+    livros: {
+      type: "array",
+      description: "um item por lombada legível, na ordem em que aparecem (da esquerda para a direita, de cima para baixo)",
+      items: {
+        type: "object",
+        properties: {
+          titulo: { type: "string", description: "título como impresso na lombada, sem subtítulo" },
+          autores: { type: "array", items: { type: "string" }, description: "autoria impressa na lombada; vazio se não aparece" },
+          editora: { type: "string" },
+        },
+        required: ["titulo", "autores"],
+      },
+    },
+  },
+  required: ["livros"],
+};
+
+const INSTRUCAO_LOMBADAS =
+  "Você lê lombadas de livros numa foto de estante. Para cada lombada em que dá para ler o título, devolva título, autoria e editora " +
+  "como impressos (a lombada pode estar de lado: leia na direção do texto). Escreva com maiúsculas e minúsculas normais. " +
+  "Não invente: pule lombadas ilegíveis, e não inclua objetos que não são livros. Não repita o mesmo livro.";
+
 const INSTRUCAO =
   "Você identifica livros pela foto da capa. Leia o que está impresso: título, subtítulo, nomes de autoria " +
   "(sem 'tradução de', 'organização' ou prefácio) e a editora. Não invente: se algo não estiver legível, deixe vazio. " +
+  "Quem traduziu vai em traducao, nunca em autores; ilustração, organização e prefácio não entram em nenhum dos dois. " +
   "Mantenha o idioma da capa, mas escreva com maiúsculas e minúsculas normais (não tudo em maiúsculas). Em caixa, marque só a capa do livro (sem mesa, mão ou fundo), " +
   "mesmo que o livro esteja deitado ou torto. Se a foto for da contracapa ou da orelha, transcreva em texto_apresentacao " +
   "a sinopse impressa, palavra por palavra, sem resumir, sem comentar e sem incluir preço, código de barras, ficha técnica ou frases de crítica.";
@@ -57,14 +89,15 @@ Deno.serve(async (req) => {
   if (error) return resposta({ erro: "login" }, 401);
   if (!pode) return resposta({ erro: "limite" }, 429);
 
-  let corpo: { imagem?: string; tipo?: string };
+  let corpo: { imagem?: string; tipo?: string; modo?: string };
   try {
     corpo = await req.json();
   } catch {
     return resposta({ erro: "corpo" }, 400);
   }
   const tipo = ["image/webp", "image/jpeg", "image/png"].includes(corpo.tipo ?? "") ? corpo.tipo! : "image/jpeg";
-  if (!corpo.imagem || corpo.imagem.length > 1_500_000) return resposta({ erro: "imagem" }, 400);
+  if (!corpo.imagem || corpo.imagem.length > 2_500_000) return resposta({ erro: "imagem" }, 400);
+  const lombadas = corpo.modo === "lombadas";
 
   // Modelo principal e reservas: em pico de demanda (503) ou cota (429) de um, tenta o próximo
   // Só modelos "lite" (decisão do Rodrigo): respondem em ~1,5 s e gastam pouco da cota
@@ -73,13 +106,16 @@ Deno.serve(async (req) => {
     ["gemini-3.1-flash-lite", "minimal"],
   ];
   const pedido = (pensar: string) => JSON.stringify({
-    systemInstruction: { parts: [{ text: INSTRUCAO }] },
-    contents: [{ role: "user", parts: [{ inlineData: { mimeType: tipo, data: corpo.imagem } }, { text: "Que livro é este?" }] }],
+    systemInstruction: { parts: [{ text: lombadas ? INSTRUCAO_LOMBADAS : INSTRUCAO }] },
+    contents: [{
+      role: "user",
+      parts: [{ inlineData: { mimeType: tipo, data: corpo.imagem } }, { text: lombadas ? "Que livros estão nesta estante?" : "Que livro é este?" }],
+    }],
     generationConfig: {
       responseMimeType: "application/json",
-      responseJsonSchema: ESQUEMA,
+      responseJsonSchema: lombadas ? ESQUEMA_LOMBADAS : ESQUEMA,
       thinkingConfig: { thinkingLevel: pensar },
-      maxOutputTokens: 2048,
+      maxOutputTokens: lombadas ? 4096 : 2048,
     },
     store: false,
   });
@@ -110,14 +146,23 @@ Deno.serve(async (req) => {
     const j = await r.json();
     const texto = j?.candidates?.[0]?.content?.parts?.find((p: { text?: string }) => p.text)?.text ?? "";
     const d = JSON.parse(texto);
+    const limpa = (s: unknown, n = 300) => (typeof s === "string" ? s.trim().slice(0, n) : "") || null;
+    const nomes = (v: unknown) => (Array.isArray(v) ? v.map((a: unknown) => limpa(a, 120)).filter(Boolean).slice(0, 6) : []);
+    if (lombadas) {
+      const livros = (Array.isArray(d?.livros) ? d.livros : [])
+        .map((l: { titulo?: unknown; autores?: unknown; editora?: unknown }) => ({ titulo: limpa(l.titulo), autores: nomes(l.autores), editora: limpa(l.editora, 120) }))
+        .filter((l: { titulo: string | null }) => l.titulo)
+        .slice(0, 60);
+      return resposta({ achou: livros.length > 0, livros });
+    }
     const apresentacao = typeof d?.texto_apresentacao === "string" ? d.texto_apresentacao.trim().slice(0, 3000) : "";
     if (!d?.eh_livro || (!String(d.titulo ?? "").trim() && !apresentacao)) return resposta({ achou: false });
-    const limpa = (s: unknown, n = 300) => (typeof s === "string" ? s.trim().slice(0, n) : "") || null;
     return resposta({
       achou: true,
       titulo: limpa(d.titulo),
       subtitulo: limpa(d.subtitulo),
-      autores: Array.isArray(d.autores) ? d.autores.map((a: unknown) => limpa(a, 120)).filter(Boolean).slice(0, 6) : [],
+      autores: nomes(d.autores),
+      traducao: nomes(d.traducao),
       editora: limpa(d.editora, 120),
       isbn: limpa(d.isbn, 20),
       texto_apresentacao: apresentacao || null,

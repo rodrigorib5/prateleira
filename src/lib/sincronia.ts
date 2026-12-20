@@ -5,8 +5,9 @@ import type { Lar, Linha, Membro, Tabela } from './tipos'
 
 const TABELAS: Tabela[] = ['lugares', 'livros', 'emprestimos', 'leituras']
 
-// Campos que o servidor carimba e o cliente não manda
-const SO_SERVIDOR = ['household_id', 'created_by', 'updated_by', 'created_at', 'updated_at', '_pendente']
+// Campos que o servidor carimba e o cliente não manda.
+// created_at vai: é o dia do cadastro no aparelho (vale mesmo offline); o servidor só aceita na criação.
+const SO_SERVIDOR = ['household_id', 'created_by', 'updated_by', 'updated_at', '_pendente']
 
 type Ouvinte = (estado: EstadoSincronia) => void
 export interface EstadoSincronia {
@@ -47,10 +48,10 @@ export async function salvar<T extends Linha>(tabela: Tabela, linha: T) {
   for (const c of SO_SERVIDOR) delete enviar[c]
   await banco.transaction('rw', banco.table(tabela), banco.saida, async () => {
     const atual = await banco.table(tabela).get(linha.id)
-    // linha nova: a data de cadastro já vale no aparelho; o servidor carimba a dele ao sincronizar
+    // linha nova: a data de cadastro é a de agora, neste aparelho, e vai junto para o servidor
     const criado = atual?.created_at ?? linha.created_at ?? local.updated_at
     await banco.table(tabela).put({ ...atual, ...local, created_at: criado })
-    await banco.saida.add({ tabela, id: linha.id, linha: enviar })
+    await banco.saida.add({ tabela, id: linha.id, linha: { ...enviar, created_at: criado } })
   })
   void contarPendentes()
   void enviarFila()

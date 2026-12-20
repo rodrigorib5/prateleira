@@ -1,11 +1,11 @@
-import { ArrowLeft, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, Gift, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { EscolherLugar } from '../componentes/EscolherLugar'
 import { Folha } from '../componentes/Folha'
 import { FormLivro } from '../componentes/FormLivro'
-import { completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
+import { chegouEmCasa, completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
 import { dataCurta, diaLocal, haQuanto, linkCobranca } from '../lib/texto'
@@ -22,6 +22,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
   const ficha = acervo.porId.get(id)
   const [editando, setEditando] = useState(false)
   const [movendo, setMovendo] = useState(false)
+  const [chegando, setChegando] = useState(false)
   const [emprestando, setEmprestando] = useState(false)
   const fotoUrl = useFoto(ficha?.livro)
   const [resumoAberto, setResumoAberto] = useState(false)
@@ -100,6 +101,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
             <h1 className="text-[26px] leading-[1.05] font-semibold tracking-[-0.015em] [overflow-wrap:anywhere]">{livro.titulo}</h1>
             {livro.subtitulo && <p className="mt-1 text-[16px] leading-snug text-tinta-2">{livro.subtitulo}</p>}
             <p className="mt-2 text-[16px]">{livro.autores.join(', ') || 'autoria não informada'}</p>
+            {!!livro.traducao?.length && <p className="mt-0.5 text-[14px] text-tinta-2">tradução de {livro.traducao.join(', ')}</p>}
             <p className="mt-2 text-[14px] leading-snug text-tinta-2">
               {[livro.editora, livro.ano, livro.paginas && `${livro.paginas} p.`].filter(Boolean).join(' · ')}
               {livro.isbn && (
@@ -111,7 +113,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
             </p>
             {livro.created_at && (
               <p className="mt-2 text-[13px] text-tinta-2">
-                cadastrado em {dataCurta(diaLocal(livro.created_at))}
+                {livro.desejo ? 'na lista desde' : 'cadastrado em'} {dataCurta(diaLocal(livro.created_at))}
                 {cadastrou && ` por ${cadastrou.display_name.toLowerCase()}`}
               </p>
             )}
@@ -129,8 +131,20 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
           </section>
         )}
 
+        {livro.desejo && (
+          <section aria-labelledby="t-desejo" className="mt-7 border-t-2 border-tinta pt-3">
+            <h2 id="t-desejo" className="flex items-center gap-2 text-[22px] leading-none font-semibold">
+              <Gift size={22} aria-hidden="true" /> quero ter
+            </h2>
+            <p className="mt-2 text-[15px] text-tinta-2">Ainda não está em casa. Quando chegar, escolha a prateleira e ele entra no acervo.</p>
+            <button type="button" onClick={() => setChegando(true)} className="mt-4 h-12 w-full bg-tinta text-[16px] font-semibold text-papel">
+              chegou: guardar na estante
+            </button>
+          </section>
+        )}
+
         {/* Onde está / com quem está */}
-        <section aria-labelledby="t-onde" className="mt-7 border-t-2 border-tinta pt-1">
+        {!livro.desejo && <section aria-labelledby="t-onde" className="mt-7 border-t-2 border-tinta pt-1">
           {/* o bloco laranja e a escada já se explicam: o título fica só para leitor de tela */}
           <h2 id="t-onde" className="sr-only">
             {emprestimo ? 'com quem está' : 'onde está'}
@@ -171,7 +185,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
               </div>
             </>
           )}
-        </section>
+        </section>}
 
         {/* Leitura de cada um */}
         <section aria-labelledby="t-leitura" className="mt-8">
@@ -209,6 +223,17 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
         )}
       </main>
 
+      <EscolherLugar
+        aberta={chegando}
+        lugares={acervo.lugares}
+        atual={null}
+        onEscolher={(l) => {
+          void chegouEmCasa(livro, l)
+          setChegando(false)
+        }}
+        onFechar={() => setChegando(false)}
+      />
+
       {ampliada && <CapaAmpliada url={(fotoUrl ?? livro.capa_url)!} titulo={livro.titulo} onFechar={() => setAmpliada(false)} />}
 
       <EscolherLugar
@@ -233,6 +258,7 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
             lugarId={livro.lugar_id}
             lugares={acervo.lugares}
             rotuloSalvar="salvar"
+            semLugar={!!livro.desejo}
             onSalvar={(d, l, f) => {
               void salvarLivro({ ...livro, ...d, lugar_id: l, capa_foto: livro.capa_foto || !!f })
               if (f) void guardarFoto(id, f)

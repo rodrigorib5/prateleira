@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Copy, Download, EllipsisVertical, KeyRound, LogOut, Pencil, Share } from 'lucide-react'
-import { useState } from 'react'
+import { Bell, Check, Copy, Download, EllipsisVertical, KeyRound, LogOut, Pencil, Share, Star } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Capa } from '../componentes/Capa'
+import { desligarAvisos, diasDoAviso, ehIOS, instalado, ligarAvisos, mudarDiasDoAviso, situacaoAvisos, testarAviso, type SituacaoAvisos } from '../lib/avisos'
 import { SinalSincronia } from '../componentes/SinalSincronia'
 import { banco, limparTudo } from '../lib/banco'
 import { useSincronia, type Acervo, type Pessoas } from '../lib/ganchos'
@@ -13,15 +15,14 @@ interface Props {
   acervo: Acervo
   pessoas: Pessoas
   email: string | undefined
+  onAbrir: (id: string) => void
 }
 
 const ENDERECO = new URL(import.meta.env.BASE_URL, location.origin).href
-const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-const instalado = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 const titulo = 'border-t-2 border-tinta pt-2 text-[13px] font-semibold text-tinta-2'
 
-export function Nos({ acervo, pessoas, email }: Props) {
+export function Nos({ acervo, pessoas, email, onAbrir }: Props) {
   const lar = useLiveQuery(() => banco.lar.toArray(), [])?.[0]
   const sinc = useSincronia()
   const [editando, setEditando] = useState(false)
@@ -56,7 +57,7 @@ export function Nos({ acervo, pessoas, email }: Props) {
 
   function exportar() {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const cab = ['título', 'subtítulo', 'autoria', 'editora', 'ano', 'páginas', 'isbn', 'cômodo', 'estante', 'prateleira', 'com quem está', 'desde', 'cadastrado em', ...[1, 2].map((s) => `leitura ${pessoas.nome(s as Slot)}`)]
+    const cab = ['título', 'subtítulo', 'autoria', 'tradução', 'editora', 'ano', 'páginas', 'isbn', 'cômodo', 'estante', 'prateleira', 'com quem está', 'desde', 'cadastrado em', ...[1, 2].map((s) => `leitura ${pessoas.nome(s as Slot)}`)]
     const linhas = acervo.fichas.map((f) => {
       const l = f.livro
       const [c, e, p] = [0, 1, 2].map((i) => f.caminho[i]?.nome ?? '')
@@ -64,7 +65,7 @@ export function Nos({ acervo, pessoas, email }: Props) {
         const x = f.leituras.find((y) => y.slot === s)
         return [x?.status, x?.estrelas && `${x.estrelas}/5`].filter(Boolean).join(' ')
       })
-      return [l.titulo, l.subtitulo, l.autores.join('; '), l.editora, l.ano, l.paginas, l.isbn, c, e, p, f.emprestimo?.pessoa, f.emprestimo?.emprestado_em, l.created_at && diaLocal(l.created_at), ...lei].map(esc).join(',')
+      return [l.titulo, l.subtitulo, l.autores.join('; '), (l.traducao ?? []).join('; '), l.editora, l.ano, l.paginas, l.isbn, c, e, p, f.emprestimo?.pessoa, f.emprestimo?.emprestado_em, l.created_at && diaLocal(l.created_at), ...lei].map(esc).join(',')
     })
     const blob = new Blob(['\ufeff' + [cab.map(esc).join(','), ...linhas].join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
@@ -153,6 +154,15 @@ export function Nos({ acervo, pessoas, email }: Props) {
       </header>
 
       <main className="flex flex-col gap-8 px-4 pt-6 pb-10">
+        <Retrospectiva acervo={acervo} pessoas={pessoas} onAbrir={onAbrir} />
+
+        <section aria-labelledby="t-avisos">
+          <h2 id="t-avisos" className={titulo}>
+            aviso de empréstimo esquecido
+          </h2>
+          <Avisos />
+        </section>
+
         <section aria-labelledby="t-senha">
           <h2 id="t-senha" className={titulo}>
             senha
@@ -256,5 +266,147 @@ function Senha() {
         {estado === 'erro' && <span className="text-erro">Não deu para salvar. Confira a internet e use pelo menos 6 caracteres.</span>}
       </p>
     </form>
+  )
+}
+
+const OPCOES_DIAS = [
+  { dias: 14, rotulo: '2 semanas' },
+  { dias: 30, rotulo: '1 mês' },
+  { dias: 60, rotulo: '2 meses' },
+]
+
+/** Liga o aviso no celular quando um livro passa do tempo emprestado. Cada aparelho liga o seu. */
+function Avisos() {
+  const [situacao, setSituacao] = useState<SituacaoAvisos | null>(null)
+  const [dias, setDias] = useState(30)
+  const [ocupado, setOcupado] = useState(false)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    void situacaoAvisos().then(setSituacao)
+    void diasDoAviso().then(setDias)
+  }, [])
+
+  async function fazer(f: () => Promise<unknown>) {
+    setOcupado(true)
+    setMsg('')
+    try {
+      await f()
+    } catch {
+      setMsg('Não deu agora. Confira a internet e tente de novo.')
+    } finally {
+      setOcupado(false)
+      setSituacao(await situacaoAvisos())
+    }
+  }
+
+  if (situacao === null) return null
+  if (situacao === 'instalar') return <p className="mt-2 text-[15px]">No iPhone, o aviso só funciona com a Prateleira na tela de início. Veja logo abaixo como pôr, abra por lá e volte aqui.</p>
+  if (situacao === 'sem-suporte') return <p className="mt-2 text-[15px] text-tinta-2">Este navegador não recebe avisos.</p>
+  if (situacao === 'bloqueado') return <p className="mt-2 text-[15px]">Os avisos estão bloqueados para a Prateleira. Libere em Ajustes › Notificações (ou nas configurações do navegador) e volte aqui.</p>
+
+  return (
+    <>
+      <p className="mt-2 text-[15px] text-tinta-2">Um aviso neste celular quando um livro passar do tempo com alguém, e de novo a cada duas semanas enquanto não volta.</p>
+      <div role="group" aria-label="Avisar depois de" className="mt-3 grid grid-cols-3 gap-1">
+        {OPCOES_DIAS.map((o) => (
+          <button
+            key={o.dias}
+            type="button"
+            aria-pressed={dias === o.dias}
+            onClick={() => {
+              setDias(o.dias)
+              if (situacao === 'ligado') void fazer(() => mudarDiasDoAviso(o.dias))
+            }}
+            className={`h-11 text-[15px] font-medium ${dias === o.dias ? 'bg-tinta text-papel' : 'ring-1 ring-tinta/25 ring-inset'}`}
+          >
+            {o.rotulo}
+          </button>
+        ))}
+      </div>
+      {situacao === 'ligado' ? (
+        <div className="mt-3 flex gap-2">
+          <button type="button" disabled={ocupado} onClick={() => void fazer(async () => setMsg((await testarAviso()) ? 'Aviso de teste enviado.' : 'O teste não chegou ao servidor de avisos.'))} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset disabled:opacity-50">
+            mandar um teste
+          </button>
+          <button type="button" disabled={ocupado} onClick={() => void fazer(desligarAvisos)} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset disabled:opacity-50">
+            desligar
+          </button>
+        </div>
+      ) : (
+        <button type="button" disabled={ocupado} onClick={() => void fazer(() => ligarAvisos(dias))} className="mt-3 flex h-12 w-full items-center justify-center gap-2 bg-tinta text-[16px] font-semibold text-papel disabled:opacity-50">
+          <Bell size={18} aria-hidden="true" /> ligar o aviso
+        </button>
+      )}
+      {msg && (
+        <p role="status" className="mt-2 text-[14px]">
+          {msg}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Quantos livros cada um leu no ano, as estrelas e as capas. */
+function Retrospectiva({ acervo, pessoas, onAbrir }: { acervo: Acervo; pessoas: Pessoas; onAbrir: (id: string) => void }) {
+  const lidas = [...acervo.fichas, ...acervo.desejos].flatMap((f) =>
+    f.leituras.filter((l) => l.status === 'lido').map((l) => ({ ficha: f, leitura: l, dia: l.lido_em ?? (l.updated_at ?? '').slice(0, 10) })),
+  )
+  const anos = [...new Set(lidas.map((x) => Number(x.dia.slice(0, 4))).filter(Boolean))].sort((a, b) => b - a)
+  const [ano, setAno] = useState(() => anos[0] ?? new Date().getFullYear())
+  if (!anos.length) return null
+  const doAno = lidas.filter((x) => x.dia.startsWith(String(ano))).sort((a, b) => b.dia.localeCompare(a.dia))
+  const slots = [pessoas.eu?.slot, pessoas.outro?.slot].filter((s): s is Slot => !!s)
+
+  return (
+    <section aria-labelledby="t-retro">
+      <div className="flex items-end justify-between gap-2 border-t-2 border-tinta pt-2">
+        <h2 id="t-retro" className="text-[13px] font-semibold text-tinta-2">
+          leituras de {ano}
+        </h2>
+        {anos.length > 1 && (
+          <div role="group" aria-label="Ano" className="flex gap-1">
+            {anos.slice(0, 4).map((a) => (
+              <button key={a} type="button" aria-pressed={a === ano} onClick={() => setAno(a)} className={`h-8 px-2 text-[13px] font-medium ${a === ano ? 'bg-tinta text-papel' : 'ring-1 ring-tinta/20 ring-inset'}`}>
+                {a}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {slots.map((s) => {
+        const meus = doAno.filter((x) => x.leitura.slot === s)
+        const notas = meus.map((x) => x.leitura.estrelas).filter((n): n is number => !!n)
+        const paginas = meus.reduce((t, x) => t + (x.ficha.livro.paginas ?? 0), 0)
+        const cor = s === 1 ? 'text-v1' : 'text-v2'
+        return (
+          <div key={s} className="mt-3 border-b border-filete pb-4">
+            <p className={`text-[15px] font-semibold ${cor}`}>{pessoas.nome(s).toLowerCase()}</p>
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
+              <span className="text-[40px] leading-none font-semibold tracking-[-0.03em]">{meus.length}</span>
+              <span className="text-[15px]">{meus.length === 1 ? 'livro lido' : 'livros lidos'}</span>
+              {paginas > 0 && <span className="text-[14px] text-tinta-2">{paginas.toLocaleString('pt-BR')} páginas</span>}
+              {notas.length > 0 && (
+                <span className="flex items-center gap-1 text-[14px] text-tinta-2">
+                  <Star size={14} className={`${cor} fill-current`} aria-hidden="true" />
+                  média {(notas.reduce((a, b) => a + b, 0) / notas.length).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
+                </span>
+              )}
+            </p>
+            {meus.length > 0 && (
+              <ul className="mt-3 grid grid-cols-5 gap-2">
+                {meus.slice(0, 15).map((x) => (
+                  <li key={x.leitura.id}>
+                    <button type="button" onClick={() => onAbrir(x.ficha.livro.id)} aria-label={`${x.ficha.livro.titulo}${x.leitura.estrelas ? `, ${x.leitura.estrelas} de 5` : ''}`} className="block w-full">
+                      <Capa livro={x.ficha.livro} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {meus.length > 15 && <p className="mt-1 text-[13px] text-tinta-2">e mais {meus.length - 15}</p>}
+          </div>
+        )
+      })}
+    </section>
   )
 }

@@ -65,7 +65,8 @@ function AppConectado() {
 }
 
 function Principal({ meuId, email }: { meuId: string; email: string | undefined }) {
-  const [aba, setAbaBruta] = useState<Aba>('acervo')
+  // o toque no aviso de empréstimo abre o app em "emprestados"
+  const [aba, setAbaBruta] = useState<Aba>(() => (location.hash === '#emprestados' ? 'emprestados' : 'acervo'))
   const [busca, setBusca] = useState('')
   const [livro, setLivro] = useState<string | null>(null)
   const [cadastro, setCadastro] = useState<{ modo: ModoCadastro; termo?: string } | null>(null)
@@ -79,6 +80,19 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
   useEffect(() => {
     document.documentElement.style.overflow = livro || cadastro ? 'hidden' : ''
   }, [livro, cadastro])
+
+  useEffect(() => {
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search)
+    const aoAviso = (e: MessageEvent) => {
+      if (e.data?.abrir === 'emprestados') {
+        setLivro(null)
+        setCadastro(null)
+        setAbaBruta('emprestados')
+      }
+    }
+    navigator.serviceWorker?.addEventListener('message', aoAviso)
+    return () => navigator.serviceWorker?.removeEventListener('message', aoAviso)
+  }, [])
 
   function setAba(a: Aba) {
     setAbaBruta(a)
@@ -97,7 +111,7 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
         {aba === 'acervo' && <Acervo acervo={acervo} pessoas={pessoas} busca={busca} setBusca={setBusca} onAbrir={abrir} onCadastrar={cadastrar} />}
         {aba === 'casa' && <Casa acervo={acervo} onAbrir={abrir} />}
         {aba === 'emprestados' && <Emprestados acervo={acervo} onAbrir={abrir} />}
-        {aba === 'nos' && <Nos acervo={acervo} pessoas={pessoas} email={email} />}
+        {aba === 'nos' && <Nos acervo={acervo} pessoas={pessoas} email={email} onAbrir={abrir} />}
         <BarraInferior aba={aba} setAba={setAba} onCadastrar={() => cadastrar('codigo')} emprestados={emprestados} />
       </div>
       {cadastro && <Cadastrar acervo={acervo} modoInicial={cadastro.modo} termoInicial={cadastro.termo} onFechar={() => setCadastro(null)} onAbrir={abrir} />}

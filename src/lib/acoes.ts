@@ -42,6 +42,12 @@ export async function completarLivro(livro: Livro) {
   })
 }
 
+/** Saiu da lista de desejos: chegou em casa e vai para este lugar. */
+export async function chegouEmCasa(livro: Livro, lugarId: string | null) {
+  await salvar('livros', { ...livro, desejo: false, lugar_id: lugarId })
+  if (lugarId) await gravarMeta('ultimo-lugar', lugarId)
+}
+
 /** Troca a foto de vocês pela capa da editora (ex.: a foto era da contracapa). */
 export async function usarCapaDaEditora(livro: Livro) {
   await banco.fotos.delete(livro.id)
@@ -85,9 +91,12 @@ export async function salvarLeitura(livroId: string, slot: Slot, mudar: Partial<
     status: atual?.status ?? null,
     estrelas: atual?.estrelas ?? null,
     nota: atual?.nota ?? null,
+    lido_em: atual?.lido_em ?? null,
     deleted: false,
     ...mudar,
   }
+  // guarda o dia em que terminou, para a retrospectiva do ano
+  if ('status' in mudar) l.lido_em = mudar.status === 'lido' ? (atual?.status === 'lido' ? (atual.lido_em ?? hojeISO()) : hojeISO()) : null
   await salvar('leituras', l)
 }
 

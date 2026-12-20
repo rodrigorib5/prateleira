@@ -27,12 +27,16 @@ export interface Livro extends Carimbo {
   titulo: string
   subtitulo: string | null
   autores: string[]
+  /** quem traduziu (fica fora da autoria) */
+  traducao?: string[]
   editora: string | null
   ano: number | null
   paginas: number | null
   altura_cm: number | null
   capa_url: string | null
   capa_foto: boolean
+  /** true = ainda não temos: está na lista de desejos */
+  desejo?: boolean
   sinopse: string | null
   lugar_id: string | null
   notas: string | null
@@ -56,6 +60,8 @@ export interface Leitura extends Carimbo {
   status: StatusLeitura | null
   estrelas: number | null
   nota: string | null
+  /** dia em que marcou como lido (AAAA-MM-DD) */
+  lido_em?: string | null
 }
 
 export interface Membro {

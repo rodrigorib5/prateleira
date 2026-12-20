@@ -136,13 +136,27 @@ interface BrasilApi {
   synopsis: string | null
 }
 
+const sobrenomeDe = (nome: string) => chave(nome).split(' ').pop() ?? ''
+
+/**
+ * O Google Books mistura tradução e ilustração na autoria ("George Orwell, Heloisa Jahn, Alexandre Hubner").
+ * Se a outra base lista só parte desses nomes, os que sobram não são autoria: fica a lista da outra base.
+ */
+function autoria(a: Achado, b: Achado): string[] {
+  if (!a.autores.length) return b.autores
+  const [google, outra] = a.fonte === 'google' ? [a, b] : b.fonte === 'google' ? [b, a] : [null, null]
+  if (!google || !outra || !outra.autores.length || google.autores.length <= outra.autores.length) return a.autores
+  const doGoogle = new Set(google.autores.map(sobrenomeDe))
+  return outra.autores.every((n) => doGoogle.has(sobrenomeDe(n))) ? outra.autores : a.autores
+}
+
 /** Junta duas fichas do mesmo livro: fica com a primeira e completa o que faltar com a segunda. */
 function juntar(a: Achado, b: Achado | undefined): Achado {
   if (!b) return a
   return {
     ...a,
     subtitulo: a.subtitulo ?? b.subtitulo,
-    autores: a.autores.length ? a.autores : b.autores,
+    autores: autoria(a, b),
     editora: a.editora ?? b.editora,
     ano: a.ano ?? b.ano,
     paginas: a.paginas ?? b.paginas,
@@ -178,7 +192,7 @@ export async function porIsbn(entrada: string): Promise<Achado | null> {
       sinopse: resumir(br.synopsis),
       fonte: 'brasilapi',
     }
-    return juntar(juntar(daBr, google), aberto)
+    return juntar(juntar(daBr, aberto), google)
   }
   if (google) return juntar(google, aberto)
   return aberto ?? null
@@ -413,6 +427,7 @@ export interface LidoPelaIA {
   titulo: string
   subtitulo: string | null
   autores: string[]
+  traducao: string[]
   editora: string | null
   isbn: string | null
   caixa: number[] | null
@@ -444,6 +459,7 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
       titulo: data.titulo,
       subtitulo: data.subtitulo,
       autores: data.autores ?? [],
+      traducao: data.traducao ?? [],
       editora: data.editora,
       isbn: isbn13(data.isbn ?? ''),
       caixa: data.caixa ?? null,
@@ -454,8 +470,28 @@ export async function lerCapaComIA(foto: Blob): Promise<LidoPelaIA | 'nao-e-livr
   }
 }
 
+export interface Lombada {
+  titulo: string
+  autores: string[]
+  editora: string | null
+}
+
+/** Foto de uma prateleira: a IA lê as lombadas. null = não deu (sem internet, limite do dia); [] = não achou livros. */
+export async function lerLombadas(foto: Blob): Promise<Lombada[] | null> {
+  if (!navigator.onLine) return null
+  try {
+    const { data, error } = await supabase.functions.invoke('ler-capa', {
+      body: { imagem: await base64(foto), tipo: foto.type || 'image/jpeg', modo: 'lombadas' },
+    })
+    if (error || !data) return null
+    return Array.isArray(data.livros) ? data.livros : []
+  } catch {
+    return null
+  }
+}
+
 /** Entre os resultados da busca, o que é mesmo este livro (título igual e, se houver, mesmo autor). */
-export function oMesmoLivro(lido: LidoPelaIA, lista: Achado[]): Achado | null {
+export function oMesmoLivro(lido: Pick<LidoPelaIA, 'titulo' | 'autores'>, lista: Achado[]): Achado | null {
   const t = chave(lido.titulo)
   const sobrenome =
     chave(lido.autores[0] ?? '')

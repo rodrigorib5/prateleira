@@ -1,5 +1,5 @@
-import { Camera, ScanBarcode, Search, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useState } from 'react'
+import { Camera, Mic, ScanBarcode, Search, X } from 'lucide-react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { SinalSincronia } from '../componentes/SinalSincronia'
@@ -7,9 +7,21 @@ import type { Acervo as Dados, Ficha, Pessoas } from '../lib/ganchos'
 import { isbn13, normalizar, plural } from '../lib/texto'
 import type { Lugar } from '../lib/tipos'
 
-export type ModoCadastro = 'codigo' | 'foto' | 'busca' | 'manual'
+export type ModoCadastro = 'codigo' | 'foto' | 'estante' | 'busca' | 'manual'
 
-type Filtro = 'todos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | `comodo:${string}`
+type Filtro = 'todos' | 'novos' | 'emprestados' | 'lendo' | 'quero' | 'lidos' | 'sem-lugar' | 'desejos' | `comodo:${string}`
+type Ordem = 'recentes' | 'az' | 'autor'
+
+const ORDENS: Record<Ordem, { rotulo: string; proxima: Ordem }> = {
+  recentes: { rotulo: 'ordem: recentes', proxima: 'az' },
+  az: { rotulo: 'ordem: título', proxima: 'autor' },
+  autor: { rotulo: 'ordem: autor', proxima: 'recentes' },
+}
+
+const SEMANA = 7 * 86_400_000
+
+/** "Silva" de "Ana Maria Silva": autor é ordenado pelo sobrenome. */
+const sobrenome = (f: Ficha) => normalizar(f.livro.autores[0] ?? '').split(' ').pop() || '\uffff'
 
 interface Props {
   acervo: Dados
@@ -27,22 +39,24 @@ function texto(f: Ficha) {
 
 export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('todos')
-  const [ordem, setOrdem] = useState<'recentes' | 'az'>('recentes')
+  const [ordem, setOrdem] = useState<Ordem>('recentes')
   const termo = useDeferredValue(busca)
 
-  const indice = useMemo(() => new Map(acervo.fichas.map((f) => [f.livro.id, texto(f)])), [acervo.fichas])
+  const indice = useMemo(() => new Map([...acervo.fichas, ...acervo.desejos].map((f) => [f.livro.id, texto(f)])), [acervo.fichas, acervo.desejos])
   const comodos = acervo.lugares.filter((l) => l.tipo === 'comodo').sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome))
 
   const lista = useMemo(() => {
     const partes = normalizar(termo).split(/\s+/).filter(Boolean)
     const isbn = isbn13(termo)
-    let r = acervo.fichas.filter((f) => {
+    const agora = Date.now()
+    let r = (filtro === 'desejos' ? acervo.desejos : acervo.fichas).filter((f) => {
       if (isbn) return f.livro.isbn === isbn
       const t = indice.get(f.livro.id) ?? ''
       return partes.every((p) => t.includes(p))
     })
     r = r.filter((f) => {
-      if (filtro === 'todos') return true
+      if (filtro === 'todos' || filtro === 'desejos') return true
+      if (filtro === 'novos') return agora - Date.parse(f.livro.created_at ?? '') < SEMANA
       if (filtro === 'emprestados') return !!f.emprestimo
       if (filtro === 'sem-lugar') return !f.caminho.length
       if (filtro.startsWith('comodo:')) return f.caminho[0]?.id === filtro.slice(7)
@@ -50,22 +64,26 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
       return f.leituras.some((l) => l.status === st)
     })
     if (ordem === 'az') r = [...r].sort((a, b) => a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
+    if (ordem === 'autor') r = [...r].sort((a, b) => sobrenome(a).localeCompare(sobrenome(b), 'pt-BR') || a.livro.titulo.localeCompare(b.livro.titulo, 'pt-BR'))
     return r
-  }, [acervo.fichas, indice, termo, filtro, ordem])
+  }, [acervo.fichas, acervo.desejos, indice, termo, filtro, ordem])
 
   const total = acervo.fichas.length
   const fora = acervo.fichas.filter((f) => f.emprestimo).length
   const lendo = acervo.fichas.filter((f) => f.leituras.some((l) => l.status === 'lendo')).length
+  const novos = acervo.fichas.filter((f) => Date.now() - Date.parse(f.livro.created_at ?? '') < SEMANA).length
   const buscando = termo.trim().length > 0
 
   const filtros: { id: Filtro; rotulo: string }[] = [
     { id: 'todos', rotulo: 'todos' },
+    ...(novos ? [{ id: 'novos' as Filtro, rotulo: `novos da semana (${novos})` }] : []),
     { id: 'emprestados', rotulo: 'emprestados' },
     { id: 'lendo', rotulo: 'lendo' },
     { id: 'quero', rotulo: 'quero ler' },
     { id: 'lidos', rotulo: 'lidos' },
     ...comodos.map((c: Lugar) => ({ id: `comodo:${c.id}` as Filtro, rotulo: c.nome.toLowerCase() })),
     { id: 'sem-lugar', rotulo: 'sem lugar' },
+    ...(acervo.desejos.length ? [{ id: 'desejos' as Filtro, rotulo: `quero ter (${acervo.desejos.length})` }] : []),
   ]
 
   return (
@@ -86,10 +104,12 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
             aria-label="Buscar no acervo"
             className="h-14 w-full bg-papel pr-12 pl-12 text-[18px] text-tinta ring-1 ring-bloco-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1 [&::-webkit-search-cancel-button]:hidden"
           />
-          {busca && (
+          {busca ? (
             <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center text-tinta-2">
               <X size={20} />
             </button>
+          ) : (
+            <BuscaPorVoz onOuvir={setBusca} />
           )}
         </form>
         <p className="mt-3 text-[14px] text-bloco-tinta/80">
@@ -104,7 +124,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
         </p>
       </header>
 
-      {total > 0 && (
+      {total + acervo.desejos.length > 0 && (
         <div className="sticky top-0 z-10 border-b border-filete bg-papel">
           <div className="sem-barra flex gap-1.5 overflow-x-auto px-4 py-2.5" role="toolbar" aria-label="Filtrar">
             {filtros.map((f) => (
@@ -125,7 +145,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
       )}
 
       <main className="px-4 pt-4 pb-8">
-        {total === 0 ? (
+        {total + acervo.desejos.length === 0 ? (
           <Vazio onCadastrar={onCadastrar} />
         ) : (
           <>
@@ -133,8 +153,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
               <p className="text-[14px] text-tinta-2" role="status">
                 {buscando ? `${plural(lista.length, 'livro', 'livros')} para “${termo.trim()}”` : plural(lista.length, 'livro', 'livros')}
               </p>
-              <button type="button" onClick={() => setOrdem(ordem === 'az' ? 'recentes' : 'az')} className="-my-2 h-10 px-1 text-[14px] font-medium underline underline-offset-4">
-                {ordem === 'az' ? 'ordem: a–z' : 'ordem: recentes'}
+              <button type="button" onClick={() => setOrdem(ORDENS[ordem].proxima)} className="-my-2 h-10 px-1 text-[14px] font-medium underline underline-offset-4">
+                {ORDENS[ordem].rotulo}
               </button>
             </div>
 
@@ -153,6 +173,60 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
         )}
       </main>
     </>
+  )
+}
+
+type Reconhecimento = {
+  lang: string
+  interimResults: boolean
+  maxAlternatives: number
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void
+  onend: () => void
+  onerror: (e: { error: string }) => void
+  start: () => void
+  stop: () => void
+}
+const Reconhecedor = (globalThis as { SpeechRecognition?: new () => Reconhecimento; webkitSpeechRecognition?: new () => Reconhecimento }).SpeechRecognition ??
+  (globalThis as { webkitSpeechRecognition?: new () => Reconhecimento }).webkitSpeechRecognition
+
+/** "onde está o jardim secreto?" → "jardim secreto" */
+const semPergunta = (t: string) =>
+  t
+    .replace(/[?!.]/g, '')
+    .replace(/^\s*(onde (é que )?(est[aá]|fica|ficou)|cad[eê]|procurar?|buscar?|achar?|temos|a gente tem)\s+(o |a |os |as |um |uma )?(livro )?/i, '')
+    .trim()
+
+/** Microfone na busca: fala o título ou "onde está…" e a busca se preenche. Some se o navegador não tem reconhecimento de voz. */
+function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string) => void }) {
+  const [ouvindo, setOuvindo] = useState(false)
+  const rec = useRef<Reconhecimento | null>(null)
+  if (!Reconhecedor) return null
+  function alternar() {
+    if (ouvindo) return rec.current?.stop()
+    const r = new Reconhecedor!()
+    r.lang = 'pt-BR'
+    r.interimResults = true
+    r.maxAlternatives = 1
+    r.onresult = (e) => {
+      const ultimo = e.results[e.results.length - 1]
+      onOuvir(semPergunta(ultimo[0].transcript))
+    }
+    r.onend = () => setOuvindo(false)
+    r.onerror = () => setOuvindo(false)
+    rec.current = r
+    setOuvindo(true)
+    r.start()
+  }
+  return (
+    <button
+      type="button"
+      onClick={alternar}
+      aria-label={ouvindo ? 'Parar de ouvir' : 'Buscar falando'}
+      aria-pressed={ouvindo}
+      className={`absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center ${ouvindo ? 'animate-pulse text-v1 motion-reduce:animate-none' : 'text-tinta-2'}`}
+    >
+      <Mic size={21} />
+    </button>
   )
 }
 
@@ -177,7 +251,7 @@ function Item({ ficha, pessoas, onAbrir }: { ficha: Ficha; pessoas: Pessoas; onA
       </div>
       <p className="mt-2 line-clamp-2 text-[14px] leading-tight font-medium">{livro.titulo}</p>
       <p className="mt-0.5 truncate text-[12px] text-tinta-2">{livro.autores[0] ?? '—'}</p>
-      {!emprestimo && <Endereco caminho={ficha.caminho} compacto className="text-[12px] text-tinta-2" />}
+      {livro.desejo ? <p className="text-[12px] font-medium text-tinta-2">quero ter</p> : !emprestimo && <Endereco caminho={ficha.caminho} compacto className="text-[12px] text-tinta-2" />}
     </button>
   )
 }
