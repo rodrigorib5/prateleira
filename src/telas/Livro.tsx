@@ -102,9 +102,10 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
             {livro.subtitulo && <p className="mt-1 text-[16px] leading-snug text-tinta-2">{livro.subtitulo}</p>}
             <p className="mt-2 text-[16px]">{livro.autores.join(', ') || 'autoria não informada'}</p>
             {!!livro.traducao?.length && <p className="mt-0.5 text-[14px] text-tinta-2">tradução de {livro.traducao.join(', ')}</p>}
+            {livro.editora && <p className="mt-0.5 text-[14px] text-tinta-2">editora {livro.editora}</p>}
             {!!livro.generos?.length && <p className="mt-2 text-[14px] font-medium">{livro.generos.join(' · ')}</p>}
             <p className="mt-2 text-[14px] leading-snug text-tinta-2">
-              {[livro.editora, livro.ano, livro.paginas && `${livro.paginas} p.`].filter(Boolean).join(' · ')}
+              {[livro.ano, livro.paginas && `${livro.paginas} p.`].filter(Boolean).join(' · ')}
               {livro.isbn && (
                 <>
                   <br />

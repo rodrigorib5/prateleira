@@ -162,6 +162,12 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
             </label>
             <input id={`${u}-a`} value={d.autores} onChange={set('autores')} placeholder="separe com vírgula" className={campo} />
           </div>
+          <div>
+            <label htmlFor={`${u}-e`} className={rotulo}>
+              editora
+            </label>
+            <input id={`${u}-e`} value={d.editora} onChange={set('editora')} className={campo} />
+          </div>
         </div>
       </div>
 
@@ -234,7 +240,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       </div>
 
       <details className="group">
-        <summary className="flex h-11 cursor-pointer list-none items-center text-[15px] font-medium underline underline-offset-4">mais dados (tradução, editora, ano, isbn…)</summary>
+        <summary className="flex h-11 cursor-pointer list-none items-center text-[15px] font-medium underline underline-offset-4">mais dados (tradução, ano, isbn…)</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">
           <div className="col-span-2">
             <label htmlFor={`${u}-s`} className={rotulo}>
@@ -247,12 +253,6 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
               tradução
             </label>
             <input id={`${u}-tr`} value={d.traducao} onChange={set('traducao')} placeholder="quem traduziu, separe com vírgula" className={campo} />
-          </div>
-          <div className="col-span-2">
-            <label htmlFor={`${u}-e`} className={rotulo}>
-              editora
-            </label>
-            <input id={`${u}-e`} value={d.editora} onChange={set('editora')} className={campo} />
           </div>
           <div>
             <label htmlFor={`${u}-y`} className={rotulo}>
