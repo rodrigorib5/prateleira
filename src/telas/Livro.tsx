@@ -8,7 +8,7 @@ import { FormLivro } from '../componentes/FormLivro'
 import { completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
-import { dataCurta, haQuanto, linkCobranca } from '../lib/texto'
+import { dataCurta, diaLocal, haQuanto, linkCobranca } from '../lib/texto'
 import type { Leitura, Slot, StatusLeitura } from '../lib/tipos'
 
 interface Props {
@@ -46,6 +46,8 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
   const { livro, emprestimo, caminho } = ficha
   const historico = acervo.emprestimos.filter((e) => e.livro_id === id && e.devolvido_em).sort((a, b) => b.emprestado_em.localeCompare(a.emprestado_em))
   const leituraDe = (s: Slot) => ficha.leituras.find((l) => l.slot === s)
+  // quem cadastrou: linha ainda só no aparelho não tem created_by, então foi quem está aqui
+  const cadastrou = !livro.created_by || livro.created_by === pessoas.eu?.user_id ? pessoas.eu : pessoas.outro?.user_id === livro.created_by ? pessoas.outro : undefined
   const slots = [pessoas.eu?.slot, pessoas.outro?.slot].filter((s): s is Slot => !!s)
 
   return (
@@ -100,6 +102,12 @@ export function Livro({ id, acervo, pessoas, onFechar }: Props) {
                 </>
               )}
             </p>
+            {livro.created_at && (
+              <p className="mt-2 text-[13px] text-tinta-2">
+                cadastrado em {dataCurta(diaLocal(livro.created_at))}
+                {cadastrou && ` por ${cadastrou.display_name.toLowerCase()}`}
+              </p>
+            )}
           </div>
         </div>
 

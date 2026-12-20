@@ -47,7 +47,9 @@ export async function salvar<T extends Linha>(tabela: Tabela, linha: T) {
   for (const c of SO_SERVIDOR) delete enviar[c]
   await banco.transaction('rw', banco.table(tabela), banco.saida, async () => {
     const atual = await banco.table(tabela).get(linha.id)
-    await banco.table(tabela).put({ ...atual, ...local })
+    // linha nova: a data de cadastro já vale no aparelho; o servidor carimba a dele ao sincronizar
+    const criado = atual?.created_at ?? linha.created_at ?? local.updated_at
+    await banco.table(tabela).put({ ...atual, ...local, created_at: criado })
     await banco.saida.add({ tabela, id: linha.id, linha: enviar })
   })
   void contarPendentes()

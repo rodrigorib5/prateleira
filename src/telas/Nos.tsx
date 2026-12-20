@@ -6,7 +6,7 @@ import { banco, limparTudo } from '../lib/banco'
 import { useSincronia, type Acervo, type Pessoas } from '../lib/ganchos'
 import { desligarTempoReal, puxarLar } from '../lib/sincronia'
 import { supabase } from '../lib/supabase'
-import { hojeISO } from '../lib/texto'
+import { hojeISO, diaLocal } from '../lib/texto'
 import type { Slot } from '../lib/tipos'
 
 interface Props {
@@ -56,7 +56,7 @@ export function Nos({ acervo, pessoas, email }: Props) {
 
   function exportar() {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const cab = ['título', 'subtítulo', 'autoria', 'editora', 'ano', 'páginas', 'isbn', 'cômodo', 'estante', 'prateleira', 'com quem está', 'desde', ...[1, 2].map((s) => `leitura ${pessoas.nome(s as Slot)}`)]
+    const cab = ['título', 'subtítulo', 'autoria', 'editora', 'ano', 'páginas', 'isbn', 'cômodo', 'estante', 'prateleira', 'com quem está', 'desde', 'cadastrado em', ...[1, 2].map((s) => `leitura ${pessoas.nome(s as Slot)}`)]
     const linhas = acervo.fichas.map((f) => {
       const l = f.livro
       const [c, e, p] = [0, 1, 2].map((i) => f.caminho[i]?.nome ?? '')
@@ -64,7 +64,7 @@ export function Nos({ acervo, pessoas, email }: Props) {
         const x = f.leituras.find((y) => y.slot === s)
         return [x?.status, x?.estrelas && `${x.estrelas}/5`].filter(Boolean).join(' ')
       })
-      return [l.titulo, l.subtitulo, l.autores.join('; '), l.editora, l.ano, l.paginas, l.isbn, c, e, p, f.emprestimo?.pessoa, f.emprestimo?.emprestado_em, ...lei].map(esc).join(',')
+      return [l.titulo, l.subtitulo, l.autores.join('; '), l.editora, l.ano, l.paginas, l.isbn, c, e, p, f.emprestimo?.pessoa, f.emprestimo?.emprestado_em, l.created_at && diaLocal(l.created_at), ...lei].map(esc).join(',')
     })
     const blob = new Blob(['\ufeff' + [cab.map(esc).join(','), ...linhas].join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')

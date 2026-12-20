@@ -46,6 +46,12 @@ export function hojeISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** Dia local (AAAA-MM-DD) de um instante ISO, como "2026-12-19T23:10:00Z". */
+export function diaLocal(instante: string) {
+  const d = new Date(instante)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 /** "3 de dez." (ou com ano, se não for deste ano). */
 export function dataCurta(iso: string) {
   const d = new Date(iso + 'T00:00:00Z')
