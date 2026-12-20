@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
+import { AvisoAtualizacao } from './componentes/AvisoAtualizacao'
 import { BarraInferior, type Aba } from './componentes/BarraInferior'
 import { Marca } from './componentes/Marca'
 import { banco, gravarMeta, lerMeta } from './lib/banco'
@@ -35,7 +36,12 @@ function SemServidor() {
 
 export default function App() {
   if (!configurado) return <SemServidor />
-  return <AppConectado />
+  return (
+    <>
+      <AppConectado />
+      <AvisoAtualizacao />
+    </>
+  )
 }
 
 function AppConectado() {

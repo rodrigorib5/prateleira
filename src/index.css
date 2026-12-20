@@ -201,6 +201,17 @@ dialog.folha:not([open])::backdrop {
   }
 }
 
+/* Versão nova do app: o aviso sobe e fica até tocar */
+.aviso-versao {
+  animation: aviso-versao 320ms var(--ease-saida);
+}
+@keyframes aviso-versao {
+  from {
+    translate: 0 12px;
+    opacity: 0;
+  }
+}
+
 /* Salvo! O livro "cai" na prateleira (modo em série) */
 .aviso-salvo {
   animation: aviso 2.4s var(--ease-saida) forwards;
