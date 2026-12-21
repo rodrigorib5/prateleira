@@ -29,6 +29,13 @@
   --bloco-2: #2a2a28;
   --v1: #2347d6; /* cobalto */
   --v2: #0b8048; /* verde */
+  /* da terceira pessoa em diante (a casa tem até 8) */
+  --v3: #7b3fc4; /* roxo */
+  --v4: #c2185b; /* magenta */
+  --v5: #00798c; /* petróleo */
+  --v6: #8a5a00; /* âmbar escuro */
+  --v7: #4a5a78; /* ardósia */
+  --v8: #5d7a1f; /* oliva */
   --fora: #f2622a; /* emprestado: fora de casa */
   --fora-tinta: #b23d0c;
   --v1-suave: #e3e9fb;
@@ -51,6 +58,12 @@
     --bloco-2: #232322;
     --v1: #7d97ff;
     --v2: #3ccf86;
+    --v3: #b48cff;
+    --v4: #ff7eb3;
+    --v5: #4fd1e0;
+    --v6: #e0b050;
+    --v7: #a3b3d6;
+    --v8: #a9d25a;
     --fora: #ff7a45;
     --fora-tinta: #ff9466;
     --v1-suave: #1b2340;

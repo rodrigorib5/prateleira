@@ -1,4 +1,5 @@
-export type Slot = 1 | 2
+/** A vaga de cada pessoa na casa (1 a 8): define a cor e a linha de leitura dela. */
+export type Slot = number
 
 interface Carimbo {
   household_id?: string

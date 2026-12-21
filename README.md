@@ -1,7 +1,7 @@
 # prateleira
 
 Os livros da casa: quais vocês têm, onde estão (cômodo › estante › prateleira) e com quem estão.
-Um app para o casal, instalável no celular (PWA), que funciona sem internet e sincroniza entre os dois aparelhos.
+Um app para quem mora junto, instalável no celular (PWA), que funciona sem internet e sincroniza entre os aparelhos da casa.
 
 ## O que faz
 
@@ -35,7 +35,7 @@ Um app para o casal, instalável no celular (PWA), que funciona sem internet e s
 - Site: GitHub Pages.
 - Banco, login, fotos e funções: Supabase no plano grátis.
   - Todas as tabelas e o depósito de capas têm RLS: cada casa só enxerga o que é dela.
-  - Cada casa tem no máximo duas pessoas, que entram por código de convite.
+  - Cada casa tem até 8 pessoas, que entram pelo código de convite (o código pode ser trocado na aba "nós"); cada pessoa tem sua cor e sua leitura.
 - Robôs do GitHub Actions:
   - `manter-supabase-ativo` consulta o banco uma vez por dia, para o plano grátis não pausar o projeto;
   - `avisar-emprestimos` chama, às 9h de Brasília, a função que manda os avisos de empréstimo esquecido.

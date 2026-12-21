@@ -5,6 +5,7 @@ import { Endereco } from '../componentes/Endereco'
 import { Folha } from '../componentes/Folha'
 import { Indicar } from '../componentes/Indicar'
 import { SinalSincronia } from '../componentes/SinalSincronia'
+import { corPessoa } from '../lib/cores'
 import { agruparColecoes, colecaoDe, juntarColecoes, porVolume, rotuloCurtoColecao } from '../lib/colecoes'
 import { parecePergunta } from '../lib/indicar'
 import { lerAcervo, type Acervo as Dados, type Ficha, type Pessoas } from '../lib/ganchos'
@@ -422,7 +423,7 @@ const Item = memo(function Item({ ficha, pessoas, onAbrir, soVolume }: { ficha: 
         {lendo.length > 0 && (
           <span className="absolute top-1 left-1 flex gap-0.5" aria-label={`${lendo.map((l) => pessoas.nome(l.slot)).join(' e ')} lendo`}>
             {lendo.map((l) => (
-              <span key={l.slot} className={`h-2.5 w-2.5 ring-1 ring-white ${l.slot === 1 ? 'bg-v1' : 'bg-v2'}`} />
+              <span key={l.slot} className="h-2.5 w-2.5 ring-1 ring-white" style={{ background: corPessoa(l.slot) }} />
             ))}
           </span>
         )}

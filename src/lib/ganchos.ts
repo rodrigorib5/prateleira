@@ -29,8 +29,13 @@ export function useSincronia() {
 
 export interface Pessoas {
   eu: Membro | undefined
-  outro: Membro | undefined
+  /** todos da casa: você primeiro, depois os outros pela ordem de entrada */
+  todos: Membro[]
+  /** quem mais está na casa, sem você */
+  outros: Membro[]
   nome: (s: Slot) => string
+  /** a pessoa que gravou (created_by) uma linha */
+  porUsuario: (userId: string | null | undefined) => Membro | undefined
 }
 
 export function usePessoas(meuId: string | undefined): Pessoas | undefined {
@@ -39,11 +44,13 @@ export function usePessoas(meuId: string | undefined): Pessoas | undefined {
   return useMemo(() => {
     if (!membros) return undefined
     const eu = membros.find((m) => m.user_id === meuId)
-    const outro = membros.find((m) => m.user_id !== meuId)
+    const outros = membros.filter((m) => m.user_id !== meuId).sort((a, b) => a.slot - b.slot)
     return {
       eu,
-      outro,
-      nome: (s: Slot) => membros.find((m) => m.slot === s)?.display_name ?? (s === 1 ? 'Pessoa 1' : 'Pessoa 2'),
+      todos: eu ? [eu, ...outros] : outros,
+      outros,
+      nome: (s: Slot) => membros.find((m) => m.slot === s)?.display_name ?? `Pessoa ${s}`,
+      porUsuario: (id: string | null | undefined) => membros.find((m) => m.user_id === id),
     }
   }, [membros, meuId])
 }

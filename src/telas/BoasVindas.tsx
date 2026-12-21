@@ -10,8 +10,8 @@ const botao = 'h-14 w-full bg-bloco-tinta text-[17px] font-semibold text-bloco t
 const secundario = 'h-14 w-full border-2 border-bloco-tinta/40 text-[17px] font-semibold text-bloco-tinta'
 
 const ERROS: Record<string, string> = {
-  invalid_code: 'Esse código não existe. Confira com a outra pessoa.',
-  household_full: 'Esse acervo já tem duas pessoas.',
+  invalid_code: 'Esse código não existe. Confira com quem mandou o convite (o código pode ter sido trocado).',
+  household_full: 'Esse acervo já está cheio (8 pessoas).',
   already_member: 'Você já faz parte de um acervo.',
 }
 
@@ -55,7 +55,7 @@ export function BoasVindas({ onPronto }: { onPronto: () => void }) {
       <div className="flex flex-1 flex-col justify-center py-10">
         <Marca tamanho={48} />
         <h1 className="mt-6 text-[32px] leading-tight font-semibold">quase lá</h1>
-        <p className="mt-2 text-[17px] opacity-85">Como você quer aparecer para a outra pessoa?</p>
+        <p className="mt-2 text-[17px] opacity-85">Como você quer aparecer para os outros da casa?</p>
         <label htmlFor="nome" className="sr-only">
           Seu nome
         </label>

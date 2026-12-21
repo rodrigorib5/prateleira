@@ -6,6 +6,7 @@ import { EscolherLugar } from '../componentes/EscolherLugar'
 import { Folha } from '../componentes/Folha'
 import { FormLivro } from '../componentes/FormLivro'
 import { chegouEmCasa, completarLivro, usarCapaDaEditora, desfazerDevolucao, devolver, emprestar, excluirLivro, pessoasConhecidas, salvarLeitura, salvarLivro } from '../lib/acoes'
+import { corPessoa } from '../lib/cores'
 import { colecaoDe, mesmaColecao, nomesDeColecoes, rotuloColecao } from '../lib/colecoes'
 import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
@@ -53,8 +54,8 @@ export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
   const leituraDe = (s: Slot) => ficha.leituras.find((l) => l.slot === s)
   const colecao = mesmaColecao(acervo, livro)
   // quem cadastrou: linha ainda só no aparelho não tem created_by, então foi quem está aqui
-  const cadastrou = !livro.created_by || livro.created_by === pessoas.eu?.user_id ? pessoas.eu : pessoas.outro?.user_id === livro.created_by ? pessoas.outro : undefined
-  const slots = [pessoas.eu?.slot, pessoas.outro?.slot].filter((s): s is Slot => !!s)
+  const cadastrou = !livro.created_by ? pessoas.eu : pessoas.porUsuario(livro.created_by)
+  const slots: Slot[] = pessoas.todos.map((m) => m.slot)
 
   return (
     <div className="tela-por-cima fixed inset-0 z-30 overflow-y-auto bg-papel">
@@ -354,13 +355,14 @@ const STATUS: { id: StatusLeitura; rotulo: string }[] = [
 function BlocoLeitura({ livroId, slot, nome, minha, leitura }: { livroId: string; slot: Slot; nome: string; minha: boolean; leitura: Leitura | undefined }) {
   const [nota, setNota] = useState(leitura?.nota ?? '')
   useEffect(() => setNota(leitura?.nota ?? ''), [leitura?.nota])
-  const cor = slot === 1 ? 'text-v1' : 'text-v2'
-  const fundo = slot === 1 ? 'bg-v1' : 'bg-v2'
+  const cor = corPessoa(slot)
 
   if (!minha) {
     return (
       <div className="mt-3 border-b border-filete pb-3">
-        <p className={`text-[15px] font-semibold ${cor}`}>{nome.toLowerCase()}</p>
+        <p className="text-[15px] font-semibold" style={{ color: cor }}>
+          {nome.toLowerCase()}
+        </p>
         <p className="mt-0.5 text-[16px]">
           {leitura?.status ? STATUS.find((x) => x.id === leitura.status)!.rotulo : 'nada marcado'}
           {leitura?.estrelas ? ` · ${leitura.estrelas} de 5` : ''}
@@ -372,7 +374,9 @@ function BlocoLeitura({ livroId, slot, nome, minha, leitura }: { livroId: string
 
   return (
     <div className="mt-3 border-b border-filete pb-4">
-      <p className={`text-[15px] font-semibold ${cor}`}>{nome.toLowerCase()} (você)</p>
+      <p className="text-[15px] font-semibold" style={{ color: cor }}>
+        {nome.toLowerCase()} (você)
+      </p>
       <div role="group" aria-label="Sua leitura" className="mt-2 grid grid-cols-3 gap-1">
         {STATUS.map((s) => {
           const ativo = leitura?.status === s.id
@@ -382,7 +386,8 @@ function BlocoLeitura({ livroId, slot, nome, minha, leitura }: { livroId: string
               type="button"
               aria-pressed={ativo}
               onClick={() => void salvarLeitura(livroId, slot, { status: ativo ? null : s.id })}
-              className={`h-11 text-[15px] font-medium ${ativo ? `${fundo} text-papel` : 'ring-1 ring-tinta/25 ring-inset'}`}
+              style={ativo ? { background: cor } : undefined}
+              className={`h-11 text-[15px] font-medium ${ativo ? 'text-papel' : 'ring-1 ring-tinta/25 ring-inset'}`}
             >
               {s.rotulo}
             </button>
@@ -399,7 +404,7 @@ function BlocoLeitura({ livroId, slot, nome, minha, leitura }: { livroId: string
             onClick={() => void salvarLeitura(livroId, slot, { estrelas: leitura?.estrelas === n ? null : n })}
             className="grid h-11 w-11 place-items-center"
           >
-            <Star size={24} strokeWidth={1.75} className={(leitura?.estrelas ?? 0) >= n ? `${cor} fill-current` : 'text-tinta-2'} />
+            <Star size={24} strokeWidth={1.75} style={(leitura?.estrelas ?? 0) >= n ? { color: cor } : undefined} className={(leitura?.estrelas ?? 0) >= n ? 'fill-current' : 'text-tinta-2'} />
           </button>
         ))}
       </div>
