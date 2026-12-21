@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Bell, Check, Copy, Download, EllipsisVertical, KeyRound, LogOut, Pencil, RefreshCw, Share, Star, UserPlus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Bell, Check, ChevronDown, ChevronUp, Copy, Download, EllipsisVertical, KeyRound, LogOut, Pencil, RefreshCw, Share, Star, UserPlus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { desligarAvisos, diasDoAviso, ehIOS, instalado, ligarAvisos, mudarDiasDoAviso, situacaoAvisos, testarAviso, type SituacaoAvisos } from '../lib/avisos'
 import { SinalSincronia } from '../componentes/SinalSincronia'
@@ -421,21 +421,52 @@ function Retrospectiva({ acervo, pessoas, onAbrir }: { acervo: Acervo; pessoas: 
                 </span>
               )}
             </p>
-            {meus.length > 0 && (
-              <ul className="mt-3 grid grid-cols-5 gap-2">
-                {meus.slice(0, 15).map((x) => (
-                  <li key={x.leitura.id}>
-                    <button type="button" onClick={() => onAbrir(x.ficha.livro.id)} aria-label={`${x.ficha.livro.titulo}${x.leitura.estrelas ? `, ${x.leitura.estrelas} de 5` : ''}`} className="block w-full">
-                      <Capa livro={x.ficha.livro} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {meus.length > 15 && <p className="mt-1 text-[13px] text-tinta-2">e mais {meus.length - 15}</p>}
+            {meus.length > 0 && <CapasLidas key={ano} lidas={meus} cor={cor} nome={pessoas.nome(s).toLowerCase()} onAbrir={onAbrir} />}
           </div>
         )
       })}
     </section>
+  )
+}
+
+const INICIAIS = 10
+
+/** Capas lidas por uma pessoa: duas fileiras e, se houver mais, um botão que abre todas ali mesmo. */
+function CapasLidas({ lidas, cor, nome, onAbrir }: { lidas: { ficha: Acervo['fichas'][number]; leitura: { id: string; estrelas?: number | null } }[]; cor: string; nome: string; onAbrir: (id: string) => void }) {
+  const [todas, setTodas] = useState(false)
+  const lista = useRef<HTMLUListElement>(null)
+  const sobra = lidas.length - INICIAIS
+  const vistas = todas || sobra <= 0 ? lidas : lidas.slice(0, INICIAIS)
+
+  function alternar() {
+    if (todas && (lista.current?.getBoundingClientRect().top ?? 0) < 0) lista.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    setTodas(!todas)
+  }
+
+  return (
+    <>
+      <ul ref={lista} className="mt-3 grid scroll-mt-4 grid-cols-5 gap-2">
+        {vistas.map((x) => (
+          <li key={x.leitura.id}>
+            <button type="button" onClick={() => onAbrir(x.ficha.livro.id)} aria-label={`${x.ficha.livro.titulo}${x.leitura.estrelas ? `, ${x.leitura.estrelas} de 5` : ''}`} className="block w-full">
+              <Capa livro={x.ficha.livro} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {sobra > 0 && (
+        <button type="button" onClick={alternar} aria-expanded={todas} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 text-[14px] font-medium ring-1 ring-tinta/20 ring-inset active:bg-tinta/5">
+          {todas ? (
+            <>
+              mostrar menos <ChevronUp size={16} aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              ver os {lidas.length} livros de {nome} <ChevronDown size={16} aria-hidden="true" style={{ color: cor }} />
+            </>
+          )}
+        </button>
+      )}
+    </>
   )
 }
