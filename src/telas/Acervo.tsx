@@ -1,4 +1,4 @@
-import { Camera, Lightbulb, Mic, ScanBarcode, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Camera, Check, Lightbulb, Mic, ScanBarcode, Search, SlidersHorizontal, X } from 'lucide-react'
 import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
@@ -415,15 +415,21 @@ function Grade({ fichas, pessoas, onAbrir, soVolume }: { fichas: Ficha[]; pessoa
 const Item = memo(function Item({ ficha, pessoas, onAbrir, soVolume }: { ficha: Ficha; pessoas: Pessoas; onAbrir: (id: string) => void; soVolume?: boolean }) {
   const { livro, emprestimo, leituras } = ficha
   const lendo = leituras.filter((l) => l.status === 'lendo')
+  const lido = leituras.filter((l) => l.status === 'lido')
   return (
     <button type="button" onClick={() => onAbrir(livro.id)} className="group block w-full text-left">
       <div className={`relative ${emprestimo ? 'outline-2 outline-offset-2 outline-fora outline-dashed' : ''}`}>
         <Capa livro={livro} className={`transition-transform group-active:scale-[0.97] ${emprestimo ? 'opacity-40' : ''}`} />
         {emprestimo && <span className="absolute inset-x-0 bottom-0 truncate bg-fora px-1.5 py-0.5 text-[12px] font-semibold text-[#121212]">com {emprestimo.pessoa.split(' ')[0].toLowerCase()}</span>}
-        {lendo.length > 0 && (
-          <span className="absolute top-1 left-1 flex gap-0.5" aria-label={`${lendo.map((l) => pessoas.nome(l.slot)).join(' e ')} lendo`}>
+        {(lendo.length > 0 || lido.length > 0) && (
+          <span className="absolute top-1 left-1 flex items-center gap-0.5" aria-label={[lendo.length && `${lendo.map((l) => pessoas.nome(l.slot)).join(' e ')} lendo`, lido.length && `${lido.map((l) => pessoas.nome(l.slot)).join(' e ')} ${lido.length > 1 ? 'já leram' : 'já leu'}`].filter(Boolean).join(', ')}>
             {lendo.map((l) => (
               <span key={l.slot} className="h-2.5 w-2.5 ring-1 ring-white" style={{ background: corPessoa(l.slot) }} />
+            ))}
+            {lido.map((l) => (
+              <span key={l.slot} className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-white ring-1 ring-white" style={{ background: corPessoa(l.slot) }}>
+                <Check size={10} strokeWidth={3.5} aria-hidden="true" />
+              </span>
             ))}
           </span>
         )}
