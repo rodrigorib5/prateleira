@@ -1,4 +1,5 @@
 import { Camera, Check, Lightbulb, Mic, ScanBarcode, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ehIOS, instalado } from '../lib/avisos'
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
@@ -110,6 +111,8 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
   const buscando = termo.trim().length > 0
   const [filtrando, setFiltrando] = useState(false)
   const [ouvindo, setOuvindo] = useState(false)
+  const [ditando, setDitando] = useState(false)
+  const campoBusca = useRef<HTMLInputElement>(null)
   const nColecoes = useMemo(() => agruparColecoes(acervo.fichas).length, [acervo.fichas])
   // no filtro "coleções", cada coleção aparece como um grupo, com os volumes em ordem
   const grupos = useMemo(() => (filtro === 'colecoes' ? agruparColecoes(lista) : null), [filtro, lista])
@@ -181,11 +184,13 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
         >
           <Search size={22} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-tinta-2" />
           <input
+            ref={campoBusca}
+            onBlur={() => setDitando(false)}
             type="search"
             enterKeyHint="search"
             value={busca}
             onChange={(e) => mudarBusca(e.target.value)}
-            placeholder="título, autor ou uma pergunta"
+            placeholder={ditando ? 'toque no mic do teclado' : 'título, autor ou uma pergunta'}
             aria-label="Buscar no acervo"
             className="h-14 w-full bg-papel pr-12 pl-12 text-[18px] text-tinta ring-1 ring-bloco-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1 [&::-webkit-search-cancel-button]:hidden"
           />
@@ -198,6 +203,10 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
             <BuscaPorVoz
               ouvindo={ouvindo}
               setOuvindo={setOuvindo}
+              onDitar={() => {
+                setDitando(true)
+                campoBusca.current?.focus()
+              }}
               onOuvir={(t, final) => {
                 mudarBusca(t)
                 // terminou de falar: o que não é só um título vai para a IA ("um livro de fantasia", "onde está o da bruxa má")
@@ -372,10 +381,13 @@ const semPergunta = (t: string) =>
     .trim()
 
 /** Microfone na busca: fala o título ou "onde está…" e a busca se preenche. Some se o navegador não tem reconhecimento de voz. */
-function BuscaPorVoz({ ouvindo, setOuvindo, onOuvir }: { ouvindo: boolean; setOuvindo: (o: boolean) => void; onOuvir: (t: string, final: boolean) => void }) {
+function BuscaPorVoz({ ouvindo, setOuvindo, onDitar, onOuvir }: { ouvindo: boolean; setOuvindo: (o: boolean) => void; onDitar: () => void; onOuvir: (t: string, final: boolean) => void }) {
   const rec = useRef<Reconhecimento | null>(null)
-  if (!Reconhecedor) return null
+  // no iPhone, com o app na tela de início, o reconhecimento do Safari existe mas trava o app: lá se dita pelo teclado
+  const peloTeclado = ehIOS() && instalado()
+  if (!Reconhecedor && !peloTeclado) return null
   function alternar() {
+    if (peloTeclado) return onDitar()
     if (ouvindo) return rec.current?.stop()
     const r = new Reconhecedor!()
     r.lang = 'pt-BR'
