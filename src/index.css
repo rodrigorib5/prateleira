@@ -272,3 +272,16 @@ dialog.folha:not([open])::backdrop {
     animation: none;
   }
 }
+
+/* microfone captando: pisca até parar de ouvir (sem piscar para quem pediu menos movimento; o fundo cheio já avisa) */
+.mic-ouvindo {
+  animation: mic-pisca 550ms ease-in-out infinite alternate;
+}
+@keyframes mic-pisca {
+  to { opacity: 0.2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-ouvindo {
+    animation: none;
+  }
+}

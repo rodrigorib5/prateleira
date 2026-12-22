@@ -109,6 +109,7 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
   const novos = acervo.fichas.filter((f) => Date.now() - Date.parse(f.livro.created_at ?? '') < SEMANA).length
   const buscando = termo.trim().length > 0
   const [filtrando, setFiltrando] = useState(false)
+  const [ouvindo, setOuvindo] = useState(false)
   const nColecoes = useMemo(() => agruparColecoes(acervo.fichas).length, [acervo.fichas])
   // no filtro "coleções", cada coleção aparece como um grupo, com os volumes em ordem
   const grupos = useMemo(() => (filtro === 'colecoes' ? agruparColecoes(lista) : null), [filtro, lista])
@@ -188,12 +189,15 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
             aria-label="Buscar no acervo"
             className="h-14 w-full bg-papel pr-12 pl-12 text-[18px] text-tinta ring-1 ring-bloco-tinta/25 outline-none placeholder:text-tinta-2 focus:ring-2 focus:ring-v1 [&::-webkit-search-cancel-button]:hidden"
           />
-          {busca ? (
+          {/* enquanto ouve, o microfone fica à vista mesmo com a busca já se preenchendo */}
+          {busca && !ouvindo ? (
             <button type="button" onClick={() => mudarBusca('')} aria-label="Limpar busca" className="absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center text-tinta-2">
               <X size={20} />
             </button>
           ) : (
             <BuscaPorVoz
+              ouvindo={ouvindo}
+              setOuvindo={setOuvindo}
               onOuvir={(t, final) => {
                 mudarBusca(t)
                 // terminou de falar: o que não é só um título vai para a IA ("um livro de fantasia", "onde está o da bruxa má")
@@ -368,8 +372,7 @@ const semPergunta = (t: string) =>
     .trim()
 
 /** Microfone na busca: fala o título ou "onde está…" e a busca se preenche. Some se o navegador não tem reconhecimento de voz. */
-function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string, final: boolean) => void }) {
-  const [ouvindo, setOuvindo] = useState(false)
+function BuscaPorVoz({ ouvindo, setOuvindo, onOuvir }: { ouvindo: boolean; setOuvindo: (o: boolean) => void; onOuvir: (t: string, final: boolean) => void }) {
   const rec = useRef<Reconhecimento | null>(null)
   if (!Reconhecedor) return null
   function alternar() {
@@ -394,9 +397,9 @@ function BuscaPorVoz({ onOuvir }: { onOuvir: (t: string, final: boolean) => void
       onClick={alternar}
       aria-label={ouvindo ? 'Parar de ouvir' : 'Buscar falando'}
       aria-pressed={ouvindo}
-      className={`absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center ${ouvindo ? 'animate-pulse text-v1 motion-reduce:animate-none' : 'text-tinta-2'}`}
+      className={`absolute top-1/2 right-1 grid h-12 w-12 -translate-y-1/2 place-items-center ${ouvindo ? 'bg-v1 text-papel' : 'text-tinta-2'}`}
     >
-      <Mic size={21} />
+      <Mic size={21} className={ouvindo ? 'mic-ouvindo' : ''} aria-hidden="true" />
     </button>
   )
 }
