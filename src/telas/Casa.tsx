@@ -8,7 +8,7 @@ import type { Lugar } from '../lib/tipos'
 
 interface Props {
   acervo: Acervo
-  onAbrir: (id: string) => void
+  onAbrir: (id: string, fila?: string[]) => void
 }
 
 const porOrdem = (a: Lugar, b: Lugar) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR')
@@ -56,10 +56,12 @@ function Lombada({ ficha, onAbrir }: { ficha: Ficha; onAbrir: (id: string) => vo
   )
 }
 
-function Fileira({ fichas, onAbrir, vazio }: { fichas: Ficha[]; onAbrir: (id: string) => void; vazio: string }) {
+/** Uma prateleira. Aberto um livro dela, os vizinhos de prateleira ficam ao lado. */
+function Fileira({ fichas, onAbrir, vazio }: { fichas: Ficha[]; onAbrir: (id: string, fila?: string[]) => void; vazio: string }) {
+  const abrir = (id: string) => onAbrir(id, fichas.map((f) => f.livro.id))
   return (
     <div className="sem-barra flex min-h-[72px] items-end gap-[3px] overflow-x-auto border-b-[3px] border-tinta pt-2">
-      {fichas.length ? fichas.map((f) => <Lombada key={f.livro.id} ficha={f} onAbrir={onAbrir} />) : <p className="pb-2 text-[14px] text-tinta-2">{vazio}</p>}
+      {fichas.length ? fichas.map((f) => <Lombada key={f.livro.id} ficha={f} onAbrir={abrir} />) : <p className="pb-2 text-[14px] text-tinta-2">{vazio}</p>}
     </div>
   )
 }

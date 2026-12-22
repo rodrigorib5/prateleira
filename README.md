@@ -17,6 +17,7 @@ Um app para quem mora junto, instalável no celular (PWA), que funciona sem inte
 - **Acervo** com busca sem acento, inclusive por voz: título, autor, ISBN ou pessoa que pegou emprestado.
   Filtros por empréstimo, leitura, cômodo, novos da semana e lista de desejos; ordem por cadastro, título ou sobrenome do autor.
 - **Ficha do livro**: autoria e tradução separadas, resumo, data de cadastro e quem cadastrou, capa ampliada ao tocar.
+  Arrastar o dedo para os lados (ou as setas do topo) passa para o livro anterior ou o próximo da lista de onde a ficha foi aberta.
 - **Casa**: as estantes desenhadas com as lombadas. Um livro emprestado aparece como vão tracejado laranja no lugar dele.
 - **Empréstimos** com histórico. O botão "cobrar" abre o WhatsApp com a mensagem pronta.
   Cada celular pode ligar o **aviso de empréstimo esquecido** (notificação depois de 2 semanas, 1 ou 2 meses).

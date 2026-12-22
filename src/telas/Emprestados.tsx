@@ -7,7 +7,7 @@ import { dataCurta, diasDesde, haQuanto, linkCobranca, plural } from '../lib/tex
 
 interface Props {
   acervo: Acervo
-  onAbrir: (id: string) => void
+  onAbrir: (id: string, fila?: string[]) => void
 }
 
 export function Emprestados({ acervo, onAbrir }: Props) {
@@ -19,10 +19,12 @@ export function Emprestados({ acervo, onAbrir }: Props) {
   }
   // quem está há mais tempo com algum livro aparece primeiro
   const ordem = [...grupos.values()].sort((a, b) => a[0].emprestimo.emprestado_em.localeCompare(b[0].emprestimo.emprestado_em))
+  const filaFora = ordem.flat().map((f) => f.livro.id)
   const devolvidos = acervo.emprestimos
     .filter((e) => e.devolvido_em)
     .sort((a, b) => b.devolvido_em!.localeCompare(a.devolvido_em!))
     .slice(0, 15)
+  const filaDevolvidos = devolvidos.map((e) => e.livro_id)
 
   return (
     <>
@@ -71,7 +73,7 @@ export function Emprestados({ acervo, onAbrir }: Props) {
                   const dias = diasDesde(f.emprestimo.emprestado_em)
                   return (
                     <li key={f.livro.id} className="flex items-center gap-3 py-3">
-                      <button type="button" onClick={() => onAbrir(f.livro.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      <button type="button" onClick={() => onAbrir(f.livro.id, filaFora)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                         <Capa livro={f.livro} className="w-12 shrink-0" />
                         <span className="min-w-0">
                           <span className="block truncate text-[16px] font-medium">{f.livro.titulo}</span>
@@ -101,7 +103,7 @@ export function Emprestados({ acervo, onAbrir }: Props) {
                 const f = acervo.porId.get(e.livro_id)
                 return (
                   <li key={e.id}>
-                    <button type="button" disabled={!f} onClick={() => f && onAbrir(f.livro.id)} className="w-full py-2.5 text-left">
+                    <button type="button" disabled={!f} onClick={() => f && onAbrir(f.livro.id, filaDevolvidos)} className="w-full py-2.5 text-left">
                       <span className="block truncate text-[15px] line-through decoration-1">{f?.livro.titulo ?? 'livro removido'}</span>
                       <span className="block text-[13px] text-tinta-2">
                         {e.pessoa} · {dataCurta(e.emprestado_em)} – {dataCurta(e.devolvido_em!)}

@@ -12,7 +12,7 @@ interface Props {
   pergunta: string
   acervo: Acervo
   pessoas: Pessoas
-  onAbrir: (id: string) => void
+  onAbrir: (id: string, fila?: string[]) => void
   onFechar: () => void
   /** o acervo como está agora no banco do aparelho (depois de ganhar gêneros) */
   recarregar: () => Promise<Acervo | undefined>
@@ -118,7 +118,7 @@ export function Indicar({ pergunta, acervo, pessoas, onAbrir, onFechar, recarreg
                   if (!f) return null
                   return (
                     <li key={id}>
-                      <button type="button" onClick={() => onAbrir(id)} className="flex w-full gap-3 py-3 text-left active:bg-folha">
+                      <button type="button" onClick={() => onAbrir(id, r.daCasa.map((l) => l.id))} className="flex w-full gap-3 py-3 text-left active:bg-folha">
                         <Capa livro={f.livro} className="w-14 shrink-0" />
                         <span className="min-w-0">
                           <span className="block text-[16px] leading-tight font-medium">{f.livro.titulo}</span>

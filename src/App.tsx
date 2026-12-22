@@ -13,7 +13,7 @@ import { Cadastrar } from './telas/Cadastrar'
 import { Casa } from './telas/Casa'
 import { Emprestados } from './telas/Emprestados'
 import { Entrar } from './telas/Entrar'
-import { Livro } from './telas/Livro'
+import { FichasEmFila } from './telas/FichasEmFila'
 import { Nos } from './telas/Nos'
 
 function Abertura() {
@@ -74,7 +74,7 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
   // o toque no aviso de empréstimo abre o app em "emprestados"
   const [aba, setAbaBruta] = useState<Aba>(() => (location.hash === '#emprestados' ? 'emprestados' : 'acervo'))
   const [busca, setBusca] = useState('')
-  const [livro, setLivro] = useState<string | null>(null)
+  const [livro, setLivro] = useState<{ id: string; fila: string[]; abertura: number } | null>(null)
   const [cadastro, setCadastro] = useState<{ modo: ModoCadastro; termo?: string } | null>(null)
   const acervo = useAcervo()
   const pessoas = usePessoas(meuId)
@@ -106,7 +106,11 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
   }
 
   // a mesma função sempre: a grade do acervo não se redesenha ao abrir uma ficha
-  const abrir = useCallback((id: string) => setLivro(id), [])
+  // fila: a lista de onde o livro foi aberto, para passar de um a outro arrastando o dedo
+  const abrir = useCallback((id: string, fila: string[] = [id]) => {
+    setLivro((l) => ({ id, fila: l?.fila.includes(id) ? l.fila : [...new Set(fila)], abertura: (l?.abertura ?? 0) + 1 }))
+  }, [])
+  const passar = useCallback((id: string) => setLivro((l) => l && { ...l, id }), [])
 
   if (!acervo || !pessoas) return <Abertura />
 
@@ -123,7 +127,7 @@ function Principal({ meuId, email }: { meuId: string; email: string | undefined 
         <BarraInferior aba={aba} setAba={setAba} onCadastrar={() => cadastrar('codigo')} emprestados={emprestados} />
       </div>
       {cadastro && <Cadastrar acervo={acervo} modoInicial={cadastro.modo} termoInicial={cadastro.termo} onFechar={() => setCadastro(null)} onAbrir={abrir} />}
-      {livro && <Livro key={livro} id={livro} acervo={acervo} pessoas={pessoas} onFechar={() => setLivro(null)} onAbrir={abrir} />}
+      {livro && <FichasEmFila key={livro.abertura} id={livro.id} fila={livro.fila} acervo={acervo} pessoas={pessoas} onFechar={() => setLivro(null)} onAbrir={abrir} onPassar={passar} />}
     </div>
   )
 }

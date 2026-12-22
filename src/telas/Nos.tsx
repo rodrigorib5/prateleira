@@ -16,7 +16,7 @@ interface Props {
   acervo: Acervo
   pessoas: Pessoas
   email: string | undefined
-  onAbrir: (id: string) => void
+  onAbrir: (id: string, fila?: string[]) => void
 }
 
 const ENDERECO = new URL(import.meta.env.BASE_URL, location.origin).href
@@ -374,7 +374,7 @@ function Avisos() {
 }
 
 /** Quantos livros cada um leu no ano, as estrelas e as capas. */
-function Retrospectiva({ acervo, pessoas, onAbrir }: { acervo: Acervo; pessoas: Pessoas; onAbrir: (id: string) => void }) {
+function Retrospectiva({ acervo, pessoas, onAbrir }: { acervo: Acervo; pessoas: Pessoas; onAbrir: (id: string, fila?: string[]) => void }) {
   const lidas = [...acervo.fichas, ...acervo.desejos].flatMap((f) =>
     f.leituras.filter((l) => l.status === 'lido').map((l) => ({ ficha: f, leitura: l, dia: l.lido_em ?? (l.updated_at ?? '').slice(0, 10) })),
   )
@@ -432,7 +432,7 @@ function Retrospectiva({ acervo, pessoas, onAbrir }: { acervo: Acervo; pessoas: 
 const INICIAIS = 10
 
 /** Capas lidas por uma pessoa: duas fileiras e, se houver mais, um botão que abre todas ali mesmo. */
-function CapasLidas({ lidas, cor, nome, onAbrir }: { lidas: { ficha: Acervo['fichas'][number]; leitura: { id: string; estrelas?: number | null } }[]; cor: string; nome: string; onAbrir: (id: string) => void }) {
+function CapasLidas({ lidas, cor, nome, onAbrir }: { lidas: { ficha: Acervo['fichas'][number]; leitura: { id: string; estrelas?: number | null } }[]; cor: string; nome: string; onAbrir: (id: string, fila?: string[]) => void }) {
   const [todas, setTodas] = useState(false)
   const lista = useRef<HTMLUListElement>(null)
   const sobra = lidas.length - INICIAIS
@@ -448,7 +448,7 @@ function CapasLidas({ lidas, cor, nome, onAbrir }: { lidas: { ficha: Acervo['fic
       <ul ref={lista} className="mt-3 grid scroll-mt-4 grid-cols-5 gap-2">
         {vistas.map((x) => (
           <li key={x.leitura.id}>
-            <button type="button" onClick={() => onAbrir(x.ficha.livro.id)} aria-label={`${x.ficha.livro.titulo}${x.leitura.estrelas ? `, ${x.leitura.estrelas} de 5` : ''}`} className="block w-full">
+            <button type="button" onClick={() => onAbrir(x.ficha.livro.id, lidas.map((l) => l.ficha.livro.id))} aria-label={`${x.ficha.livro.titulo}${x.leitura.estrelas ? `, ${x.leitura.estrelas} de 5` : ''}`} className="block w-full">
               <Capa livro={x.ficha.livro} />
             </button>
           </li>

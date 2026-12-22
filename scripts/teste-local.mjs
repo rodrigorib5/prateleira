@@ -169,7 +169,7 @@ confere(href?.startsWith('https://wa.me/5511987654321?text=') && decodeURICompon
 await R.p.getByRole('group', { name: 'Sua leitura' }).getByRole('button', { name: 'lendo' }).click()
 await R.p.getByRole('button', { name: '4 de 5' }).click()
 await R.p.waitForTimeout(400)
-await R.p.locator('.tela-por-cima').last().evaluate((el) => el.scrollTo(0, 0))
+await R.p.locator('[data-atual]').evaluate((el) => el.scrollTo(0, 0))
 await R.p.waitForTimeout(300)
 await shot(R.p, '09-livro-emprestado')
 await R.p.getByRole('group', { name: 'Sua leitura' }).evaluate((el) => el.scrollIntoView({ block: 'center' }))

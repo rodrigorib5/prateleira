@@ -1,5 +1,5 @@
 import { Camera, Check, Lightbulb, Mic, ScanBarcode, Search, SlidersHorizontal, X } from 'lucide-react'
-import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
 import { Folha } from '../componentes/Folha'
@@ -58,7 +58,7 @@ interface Props {
   pessoas: Pessoas
   busca: string
   setBusca: (s: string) => void
-  onAbrir: (id: string) => void
+  onAbrir: (id: string, fila?: string[]) => void
   onCadastrar: (modo: ModoCadastro, termo?: string) => void
 }
 
@@ -112,6 +112,14 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
   const nColecoes = useMemo(() => agruparColecoes(acervo.fichas).length, [acervo.fichas])
   // no filtro "coleções", cada coleção aparece como um grupo, com os volumes em ordem
   const grupos = useMemo(() => (filtro === 'colecoes' ? agruparColecoes(lista) : null), [filtro, lista])
+
+  // a ficha aberta passa para os vizinhos na ordem que está na tela.
+  // a função é sempre a mesma, para a grade não se redesenhar
+  const fila = useRef<Ficha[]>([])
+  useEffect(() => {
+    fila.current = grupos ? grupos.flatMap((g) => g.livros) : lista
+  }, [grupos, lista])
+  const abrirDaGrade = useCallback((id: string) => onAbrir(id, fila.current.map((f) => f.livro.id)), [onAbrir])
 
   // filtros separados por assunto (na folha "filtrar"); na fileira ficam só os mais usados
   const contarFiltro = (id: Filtro) => (id === 'desejos' ? acervo.desejos.length : acervo.fichas.filter((f) => passa(f, id, Date.now())).length)
@@ -324,12 +332,12 @@ export function Acervo({ acervo, pessoas, busca, setBusca, onAbrir, onCadastrar 
                       <span className="text-[19px] leading-tight font-semibold">{g.nome}</span>
                       <span className="shrink-0 text-[14px] text-tinta-2">{plural(g.livros.length, 'livro', 'livros')}</span>
                     </h3>
-                    <Grade fichas={g.livros} pessoas={pessoas} onAbrir={onAbrir} soVolume />
+                    <Grade fichas={g.livros} pessoas={pessoas} onAbrir={abrirDaGrade} soVolume />
                   </section>
                 ))}
               </div>
             ) : (
-              <Grade fichas={lista} pessoas={pessoas} onAbrir={onAbrir} />
+              <Grade fichas={lista} pessoas={pessoas} onAbrir={abrirDaGrade} />
             )}
           </>
         )}

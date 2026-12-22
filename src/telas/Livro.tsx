@@ -1,4 +1,4 @@
-import { ArrowLeft, Gift, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Gift, MapPin, MessageCircle, Pencil, Star, Trash2, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Capa } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
@@ -12,17 +12,22 @@ import { useFoto, type Acervo, type Pessoas } from '../lib/ganchos'
 import { guardarFoto } from '../lib/sincronia'
 import { dataCurta, diaLocal, haQuanto, linkCobranca } from '../lib/texto'
 import type { Leitura, Slot, StatusLeitura } from '../lib/tipos'
+import type { Lado } from './FichasEmFila'
 
 interface Props {
   id: string
+  /** 0 = a ficha aberta; -1 e 1 = as vizinhas, que só aparecem enquanto se passa de um livro a outro */
+  lado: 0 | Lado
   acervo: Acervo
   pessoas: Pessoas
   onFechar: () => void
   /** abre outro livro (os volumes da mesma coleção) */
-  onAbrir?: (id: string) => void
+  onAbrir?: (id: string, fila?: string[]) => void
+  /** há outros livros na lista: botões de anterior e próximo */
+  passar?: { anterior: boolean; proximo: boolean; ir: (lado: Lado) => void }
 }
 
-export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
+export function Livro({ id, lado, acervo, pessoas, onFechar, onAbrir, passar }: Props) {
   const ficha = acervo.porId.get(id)
   const [editando, setEditando] = useState(false)
   const [movendo, setMovendo] = useState(false)
@@ -32,14 +37,26 @@ export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
   const [resumoAberto, setResumoAberto] = useState(false)
   const [ampliada, setAmpliada] = useState(false)
   // livros cadastrados antes (ou sem resumo/capa): tenta completar uma vez ao abrir a ficha
+  // (espera um pouco: quem só passa pelo livro, folheando, não gasta consulta nem IA)
   useEffect(() => {
-    if (ficha) void completarLivro(ficha.livro)
+    if (!ficha || lado) return
+    const t = setTimeout(() => void completarLivro(ficha.livro), 600)
+    return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
+  }, [id, lado])
+
+  // cada ficha é uma página do trilho; dentro dela só se rola para cima e para baixo
+  const pagina = {
+    'data-atual': lado ? undefined : '',
+    inert: lado !== 0,
+    tabIndex: -1,
+    style: { left: `${lado * 100}%` },
+  }
+  const classePagina = 'absolute top-0 h-full w-full touch-pan-y bg-papel shadow-[0_0_0_1px_var(--filete)] outline-none'
 
   if (!ficha)
     return (
-      <div className="tela-por-cima fixed inset-0 z-30 grid place-items-center bg-papel p-6 text-center">
+      <div {...pagina} className={`${classePagina} grid place-items-center p-6 text-center`}>
         <div>
           <p className="text-[20px] font-semibold">este livro saiu do acervo.</p>
           <button type="button" onClick={onFechar} className="mt-4 h-12 bg-tinta px-5 text-papel">
@@ -58,12 +75,22 @@ export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
   const slots: Slot[] = pessoas.todos.map((m) => m.slot)
 
   return (
-    <div className="tela-por-cima fixed inset-0 z-30 overflow-y-auto bg-papel">
+    <div {...pagina} className={`${classePagina} overflow-y-auto`}>
       <header className="pt-seguro sticky top-0 z-10 flex h-[calc(56px+max(env(safe-area-inset-top),12px))] items-end border-b border-filete bg-papel px-2 pb-1">
         <button type="button" onClick={onFechar} aria-label="Voltar" className="grid h-11 w-11 place-items-center">
           <ArrowLeft size={24} />
         </button>
         <div className="flex-1" />
+        {passar && (
+          <>
+            <button type="button" data-passar="-1" disabled={!passar.anterior} onClick={() => passar.ir(-1)} aria-label="Livro anterior" className="grid h-11 w-11 place-items-center disabled:opacity-30">
+              <ChevronLeft size={24} />
+            </button>
+            <button type="button" data-passar="1" disabled={!passar.proximo} onClick={() => passar.ir(1)} aria-label="Próximo livro" className="grid h-11 w-11 place-items-center disabled:opacity-30">
+              <ChevronRight size={24} />
+            </button>
+          </>
+        )}
         <button type="button" onClick={() => setEditando(true)} className="flex h-11 items-center gap-1.5 px-3 text-[15px] font-medium">
           <Pencil size={17} aria-hidden="true" /> editar
         </button>
@@ -230,7 +257,7 @@ export function Livro({ id, acervo, pessoas, onFechar, onAbrir }: Props) {
                     {este || !onAbrir ? (
                       <div className="flex items-center gap-3 py-2.5">{conteudo}</div>
                     ) : (
-                      <button type="button" onClick={() => onAbrir(f.livro.id)} className="flex w-full items-center gap-3 py-2.5 text-left active:bg-folha">
+                      <button type="button" onClick={() => onAbrir(f.livro.id, colecao.map((c) => c.livro.id))} className="flex w-full items-center gap-3 py-2.5 text-left active:bg-folha">
                         {conteudo}
                       </button>
                     )}
