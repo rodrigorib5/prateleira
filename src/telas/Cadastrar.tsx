@@ -1,4 +1,4 @@
-import { ArrowLeft, Camera, Gift, Keyboard, Library, Loader2, MapPin, ScanBarcode, Search } from 'lucide-react'
+import { ArrowLeft, Camera, Gift, Images, Keyboard, Library, Loader2, MapPin, ScanBarcode, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Capa, CapaImagem } from '../componentes/Capa'
 import { Endereco } from '../componentes/Endereco'
@@ -9,10 +9,11 @@ import { Scanner } from '../componentes/Scanner'
 import { chegouEmCasa, novoId, salvarLivro } from '../lib/acoes'
 import { lerMeta } from '../lib/banco'
 import { completar, lerCapa, lerCapaComIA, lerIsbn, lerLombadas, oMesmoLivro, porIsbn, porTexto, type Achado, type Lombada } from '../lib/busca-livro'
-import { caminhoDe, type Acervo, type Ficha } from '../lib/ganchos'
-import { comprimir, recortarCapa } from '../lib/imagem'
+import { caminhoDe, lerAcervo, type Acervo, type Ficha } from '../lib/ganchos'
+import { comprimir, pedirFoto, recortarCapa } from '../lib/imagem'
+import { mesmoLivro, repetidos } from '../lib/repetidos'
 import { guardarFoto } from '../lib/sincronia'
-import { isbn13, normalizar } from '../lib/texto'
+import { isbn13 } from '../lib/texto'
 import type { Livro } from '../lib/tipos'
 import type { ModoCadastro } from './Acervo'
 
@@ -27,8 +28,18 @@ interface Props {
 type Etapa =
   | { tipo: 'procurar' }
   | { tipo: 'buscando'; texto: string }
-  | { tipo: 'revisar'; id: string; dados: Rascunho; foto: Blob | null }
-  | { tipo: 'repetido'; ficha: Ficha; dados: Rascunho; foto: Blob | null }
+  | { tipo: 'revisar'; id: string; dados: Rascunho; foto: Blob | null; /** já respondeu que não é nenhum destes */ outros?: string[] }
+  | {
+      tipo: 'repetido'
+      ficha: Ficha
+      por: 'isbn' | 'titulo'
+      dados: Rascunho
+      foto: Blob | null
+      /** todos os parecidos: "é outro" vale para eles */
+      outros: string[]
+      /** a pergunta veio ao salvar: o livro já foi revisado */
+      salvar?: { id: string; lugar: string | null }
+    }
   | { tipo: 'nao-achou'; isbn: string }
 
 const vazio: Rascunho = { titulo: '', subtitulo: null, autores: [], traducao: [], generos: [], editora: null, ano: null, paginas: null, isbn: null, altura_cm: null, capa_url: null, sinopse: null }
@@ -66,6 +77,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
   const [etapa, setEtapa] = useState<Etapa>(modoInicial === 'manual' ? { tipo: 'revisar', id: novoId(), dados: vazio, foto: null } : { tipo: 'procurar' })
   const [salvos, setSalvos] = useState<{ chave: number; titulo: string }[]>([])
   const [contagem, setContagem] = useState(0)
+  const gravando = useRef(false)
 
   useEffect(() => {
     void lerMeta<string>('ultimo-lugar').then((l) => {
@@ -77,32 +89,51 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
 
   function trocarModo(m: ModoCadastro) {
     setModo(m)
-    setEtapa(m === 'manual' ? { tipo: 'revisar', id: novoId(), dados: vazio, foto: null } : { tipo: 'procurar' })
+    setEtapa(comecar(m))
   }
 
-  function jaTemos(d: Rascunho): Ficha | undefined {
-    const t = normalizar(d.titulo)
-    return [...acervo.fichas, ...acervo.desejos].find((f) => (d.isbn && f.livro.isbn === d.isbn) || (!d.isbn && normalizar(f.livro.titulo) === t))
+  const comecar = (m: ModoCadastro = modo): Etapa => (m === 'manual' ? { tipo: 'revisar', id: novoId(), dados: vazio, foto: null } : { tipo: 'procurar' })
+
+  /** Confere com o que está no banco agora (o outro aparelho pode ter acabado de cadastrar). */
+  async function perguntarSeRepetido(dados: Rascunho, foto: Blob | null, outros: string[] = [], salvar?: { id: string; lugar: string | null }) {
+    const atual = await lerAcervo()
+    const achados = repetidos(dados, [...atual.fichas, ...atual.desejos]).filter((r) => r.ficha.livro.id !== salvar?.id && !outros.includes(r.ficha.livro.id))
+    if (!achados.length) return false
+    setEtapa({ tipo: 'repetido', ...achados[0], dados, foto, outros: [...outros, ...achados.map((r) => r.ficha.livro.id)], salvar })
+    return true
   }
 
   /** Achou os dados: confere repetido; em série salva direto, senão mostra para revisar. */
   async function encontrado(achado: Rascunho, foto: Blob | null) {
-    const rep = jaTemos(achado)
-    if (rep) return setEtapa({ tipo: 'repetido', ficha: rep, dados: achado, foto })
+    if (await perguntarSeRepetido(achado, foto)) return
     setEtapa({ tipo: 'buscando', texto: 'procurando a capa e um resumo…' })
     const dados = await completar(achado)
     if (serie && modo === 'codigo' && !desejo) return void gravar(novoId(), dados, lugar, foto)
     setEtapa({ tipo: 'revisar', id: novoId(), dados, foto })
   }
 
-  async function gravar(id: string, dados: Rascunho, lugarId: string | null, foto: Blob | null | undefined) {
-    const livro: Livro = { id, ...dados, capa_foto: !!foto, lugar_id: desejo ? null : lugarId, desejo, notas: null, deleted: false }
-    await salvarLivro(livro)
-    if (foto) await guardarFoto(id, foto)
-    if (lugarId && !desejo) setLugar(lugarId)
-    setContagem((c) => c + 1)
-    setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: desejo ? `${dados.titulo} (quero ter)` : dados.titulo }])
-    setEtapa(modo === 'manual' ? { tipo: 'revisar', id: novoId(), dados: vazio, foto: null } : { tipo: 'procurar' })
+  /** Salva, conferindo antes se já existe: vale para todos os jeitos de cadastrar, inclusive à mão. */
+  async function gravar(id: string, dados: Rascunho, lugarId: string | null, foto: Blob | null | undefined, outros: string[] = []) {
+    if (gravando.current) return
+    gravando.current = true
+    try {
+      if (await perguntarSeRepetido(dados, foto ?? null, outros, { id, lugar: lugarId })) return
+      const livro: Livro = { id, ...dados, capa_foto: !!foto, lugar_id: desejo ? null : lugarId, desejo, notas: null, deleted: false }
+      await salvarLivro(livro)
+      if (foto) await guardarFoto(id, foto)
+      if (lugarId && !desejo) setLugar(lugarId)
+      setContagem((c) => c + 1)
+      setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: desejo ? `${dados.titulo} (quero ter)` : dados.titulo }])
+      setEtapa(comecar())
+    } finally {
+      gravando.current = false
+    }
+  }
+
+  /** "É outro": segue com o cadastro, sem perguntar de novo pelos mesmos livros. */
+  function seguirMesmoAssim(e: Extract<Etapa, { tipo: 'repetido' }>) {
+    if (e.salvar) void gravar(e.salvar.id, e.dados, e.salvar.lugar, e.foto, e.outros)
+    else setEtapa({ tipo: 'revisar', id: novoId(), dados: e.dados, foto: e.foto, outros: e.outros })
   }
 
   /** Vários de uma vez (foto da estante): todos para o lugar da barra "vai para". */
@@ -201,7 +232,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
           </>
         )}
         {modo === 'foto' && etapa.tipo === 'procurar' && <PelaFoto onAchado={(d, f) => void encontrado(d, f)} />}
-        {modo === 'estante' && <PelaEstante jaTemos={jaTemos} destino={caminho.map((l) => l.nome.toLowerCase()).join(' › ') || 'sem lugar'} onSalvar={gravarVarios} />}
+        {modo === 'estante' && <PelaEstante jaTemos={(d) => repetidos(d, [...acervo.fichas, ...acervo.desejos])[0]?.ficha} destino={caminho.map((l) => l.nome.toLowerCase()).join(' › ') || 'sem lugar'} onSalvar={gravarVarios} />}
         {modo === 'busca' && etapa.tipo === 'procurar' && <PelaBusca inicial={termoInicial} onAchado={(d) => void encontrado(d, null)} onManual={(t) => setEtapa({ tipo: 'revisar', id: novoId(), dados: { ...vazio, titulo: t }, foto: null })} />}
 
         {etapa.tipo === 'buscando' && (
@@ -227,29 +258,29 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
 
         {etapa.tipo === 'repetido' && etapa.ficha.livro.desejo && (
           <section className="mt-4 border-t-2 border-tinta pt-3" aria-live="polite">
-            <p className="text-[20px] font-semibold">está na lista de desejos.</p>
+            <p className="text-[20px] font-semibold">{etapa.por === 'isbn' ? 'está na lista de desejos.' : 'parece que está na lista de desejos.'}</p>
             <div className="mt-3 flex gap-3">
               <Capa livro={etapa.ficha.livro} className="w-16 shrink-0" />
               <p className="min-w-0 text-[17px] font-medium">{etapa.ficha.livro.titulo}</p>
             </div>
             {desejo ? (
-              <button type="button" onClick={() => setEtapa({ tipo: 'procurar' })} className="mt-4 h-12 w-full bg-tinta text-[16px] font-semibold text-papel">
+              <button type="button" onClick={() => setEtapa(comecar())} className="mt-4 h-12 w-full bg-tinta text-[16px] font-semibold text-papel">
                 ok, já está lá
               </button>
             ) : (
               <div className="mt-4 flex gap-2">
-                <button type="button" onClick={() => setEtapa({ tipo: 'procurar' })} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+                <button type="button" onClick={() => setEtapa(comecar())} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset">
                   pular
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     const f = etapa.ficha
-                    void chegouEmCasa({ ...f.livro, capa_foto: f.livro.capa_foto || !!etapa.foto }, lugar).then(() => {
+                    void chegouEmCasa({ ...f.livro, capa_foto: f.livro.capa_foto || !!etapa.foto }, etapa.salvar ? etapa.salvar.lugar : lugar).then(() => {
                       if (etapa.foto) void guardarFoto(f.livro.id, etapa.foto)
                       setContagem((c) => c + 1)
                       setSalvos((s) => [...s.slice(-2), { chave: Date.now(), titulo: f.livro.titulo }])
-                      setEtapa({ tipo: 'procurar' })
+                      setEtapa(comecar())
                     })
                   }}
                   className="h-12 flex-[2] bg-tinta text-[16px] font-semibold text-papel"
@@ -258,16 +289,21 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
                 </button>
               </div>
             )}
+            <button type="button" onClick={() => seguirMesmoAssim(etapa)} className="mt-2 h-11 w-full text-[15px] font-medium underline underline-offset-4">
+              é outro: cadastrar mesmo assim
+            </button>
           </section>
         )}
 
         {etapa.tipo === 'repetido' && !etapa.ficha.livro.desejo && (
           <section className="mt-4 border-t-2 border-fora pt-3" aria-live="polite">
-            <p className="text-[20px] font-semibold">vocês já têm este livro.</p>
+            <p className="text-[20px] font-semibold">{etapa.por === 'isbn' ? 'vocês já têm este livro.' : 'parece que vocês já têm este livro.'}</p>
             <button type="button" onClick={() => onAbrir(etapa.ficha.livro.id)} className="mt-3 flex w-full gap-3 text-left">
               <Capa livro={etapa.ficha.livro} className="w-16 shrink-0" />
               <span className="min-w-0">
                 <span className="block text-[17px] font-medium">{etapa.ficha.livro.titulo}</span>
+                <span className="block text-[14px] text-tinta-2">{[etapa.ficha.livro.autores[0], etapa.ficha.livro.editora, etapa.ficha.livro.ano].filter(Boolean).join(' · ')}</span>
+                {etapa.ficha.livro.isbn && <span className="block text-[14px] text-tinta-2">isbn {etapa.ficha.livro.isbn}</span>}
                 {etapa.ficha.emprestimo ? (
                   <span className="mt-1 block text-[15px] font-semibold text-fora-tinta">emprestado para {etapa.ficha.emprestimo.pessoa}</span>
                 ) : (
@@ -276,10 +312,10 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
               </span>
             </button>
             <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setEtapa({ tipo: 'procurar' })} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+              <button type="button" onClick={() => setEtapa(comecar())} className="h-12 flex-1 text-[16px] font-medium ring-1 ring-tinta ring-inset">
                 pular
               </button>
-              <button type="button" onClick={() => setEtapa({ tipo: 'revisar', id: novoId(), dados: etapa.dados, foto: etapa.foto })} className="h-12 flex-[2] bg-tinta text-[16px] font-semibold text-papel">
+              <button type="button" onClick={() => seguirMesmoAssim(etapa)} className="h-12 flex-[2] bg-tinta text-[16px] font-semibold text-papel">
                 é outro exemplar
               </button>
             </div>
@@ -298,7 +334,7 @@ export function Cadastrar({ acervo, modoInicial, termoInicial, onFechar, onAbrir
               rotuloSalvar={desejo ? 'pôr na lista de desejos' : 'salvar no acervo'}
               semLugar={desejo}
               colecoes={nomesDeColecoes(acervo)}
-              onSalvar={(d, l, f) => void gravar(etapa.id, d, l, f)}
+              onSalvar={(d, l, f) => void gravar(etapa.id, d, l, f, etapa.outros)}
               onCancelar={modo === 'manual' ? undefined : () => setEtapa({ tipo: 'procurar' })}
               rotuloCancelar={modo === 'codigo' ? 'ler outro' : 'voltar'}
             />
@@ -434,6 +470,7 @@ function PelaBusca({ inicial, onAchado, onManual }: { inicial?: string; onAchado
 function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => void }) {
   const arquivo = useRef<HTMLInputElement>(null)
   const [foto, setFoto] = useState<Blob | null>(null)
+  const [erroFoto, setErroFoto] = useState(false)
   const [url, setUrl] = useState<string | null>(null)
   const [fase, setFase] = useState<'parado' | 'codigo' | 'ia' | 'lendo' | 'buscando' | 'pronto'>('parado')
   const [progresso, setProgresso] = useState(0)
@@ -448,9 +485,12 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
   }, [foto])
 
   async function processar(f: File) {
-    let pequena = await comprimir(f)
+    const reduzida = await comprimir(f).catch(() => null)
+    setErroFoto(!reduzida)
+    if (!reduzida) return
+    let pequena = reduzida
     // para a IA, uma versão maior: o texto da capa e da contracapa fica legível
-    const paraIA = await comprimir(f, 1280).catch(() => pequena)
+    const paraIA = await comprimir(f, 1280).catch(() => reduzida)
     setFoto(pequena)
     setLista([])
     // 1) se a foto pegou o código de barras, é o caminho mais certo
@@ -527,7 +567,6 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
         ref={arquivo}
         type="file"
         accept="image/*"
-        capture="environment"
         className="sr-only"
         tabIndex={-1}
         onChange={(e) => {
@@ -536,11 +575,19 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
           if (f) void processar(f)
         }}
       />
+      {erroFoto && (
+        <p role="alert" className="mb-3 text-[15px] font-semibold text-erro">
+          Não deu para abrir essa imagem. Tente outra, em JPG ou PNG.
+        </p>
+      )}
       {!foto ? (
         <>
-          <button type="button" onClick={() => arquivo.current?.click()} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 bg-bloco text-bloco-tinta">
+          <button type="button" onClick={() => pedirFoto(arquivo.current, 'camera')} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 bg-bloco text-bloco-tinta">
             <Camera size={40} strokeWidth={1.5} aria-hidden="true" />
             <span className="text-[20px] font-medium">fotografar a capa</span>
+          </button>
+          <button type="button" onClick={() => pedirFoto(arquivo.current, 'galeria')} className="mt-2 flex h-12 w-full items-center justify-center gap-2 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+            <Images size={19} aria-hidden="true" /> escolher da galeria
           </button>
           <p className="mt-3 text-[15px] text-tinta-2">A foto vira a capa do seu exemplar. O app lê o título na foto (ou o código de barras, se aparecer) e busca os dados do livro.</p>
         </>
@@ -572,7 +619,7 @@ function PelaFoto({ onAchado }: { onAchado: (d: Rascunho, foto: Blob | null) => 
                 </button>
               </form>
             )}
-            <button type="button" onClick={() => arquivo.current?.click()} className="mt-2 h-11 w-full text-[15px] font-medium underline underline-offset-4">
+            <button type="button" onClick={() => pedirFoto(arquivo.current, 'camera')} className="mt-2 h-11 w-full text-[15px] font-medium underline underline-offset-4">
               tirar outra foto
             </button>
           </div>
@@ -603,6 +650,7 @@ interface ItemEstante {
   dados: Rascunho | null // null enquanto procura nas bases
   achado: boolean // false = as bases não têm: salva com o que a lombada diz
   repetido: Ficha | undefined
+  naFoto?: boolean // o mesmo livro já apareceu nesta foto
   marcado: boolean
 }
 
@@ -622,7 +670,9 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
     setItens([])
     setFase('lendo')
     // lombadas têm letra pequena: a foto vai maior que a da capa
-    const foto = await comprimir(f, 1600)
+    const foto = await comprimir(f, 1600).catch(() => null)
+    if (minha !== rodada.current) return
+    if (!foto) return setFase('nada')
     const lidos = await lerLombadas(foto)
     if (minha !== rodada.current) return
     if (lidos === null) return setFase('sem-ia')
@@ -643,7 +693,11 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
         const repetido = jaTemos(dados)
         if (minha !== rodada.current) return
         // já no acervo: desmarcado; na lista de desejos: marcado (salvar = chegou em casa)
-        setItens((atual) => atual.map((x) => (x.chave === item.chave ? { ...x, dados, achado: !!mesmo, repetido, marcado: !repetido || !!repetido.livro.desejo } : x)))
+        // lido duas vezes na mesma foto: só o primeiro fica marcado
+        setItens((atual) => {
+          const naFoto = atual.some((x) => x.chave !== item.chave && x.dados && mesmoLivro(x.dados, dados))
+          return atual.map((x) => (x.chave === item.chave ? { ...x, dados, achado: !!mesmo, repetido, naFoto, marcado: !naFoto && (!repetido || !!repetido.livro.desejo) } : x))
+        })
       }
     }
     await Promise.all([trabalhar(), trabalhar(), trabalhar()])
@@ -671,7 +725,6 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
         ref={arquivo}
         type="file"
         accept="image/*"
-        capture="environment"
         className="sr-only"
         tabIndex={-1}
         onChange={(e) => {
@@ -682,9 +735,12 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
       />
       {!url ? (
         <>
-          <button type="button" onClick={() => arquivo.current?.click()} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 bg-bloco text-bloco-tinta">
+          <button type="button" onClick={() => pedirFoto(arquivo.current, 'camera')} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 bg-bloco text-bloco-tinta">
             <Library size={40} strokeWidth={1.5} aria-hidden="true" />
             <span className="text-[20px] font-medium">fotografar a prateleira</span>
+          </button>
+          <button type="button" onClick={() => pedirFoto(arquivo.current, 'galeria')} className="mt-2 flex h-12 w-full items-center justify-center gap-2 text-[16px] font-medium ring-1 ring-tinta ring-inset">
+            <Images size={19} aria-hidden="true" /> escolher da galeria
           </button>
           <p className="mt-3 text-[15px] text-tinta-2">Uma prateleira por foto, de frente e com as lombadas legíveis. A IA lê os títulos, o app procura cada livro e você confere antes de salvar tudo em “{destino}”.</p>
         </>
@@ -706,7 +762,7 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
                   {procurando && ' · procurando os dados…'}
                 </p>
               )}
-              <button type="button" onClick={() => arquivo.current?.click()} disabled={fase === 'lendo' || fase === 'salvando'} className="mt-1 h-10 text-[15px] font-medium underline underline-offset-4 disabled:opacity-50">
+              <button type="button" onClick={() => pedirFoto(arquivo.current, 'camera')} disabled={fase === 'lendo' || fase === 'salvando'} className="mt-1 h-10 text-[15px] font-medium underline underline-offset-4 disabled:opacity-50">
                 tirar outra foto
               </button>
             </div>
@@ -732,7 +788,8 @@ function PelaEstante({ jaTemos, destino, onSalvar }: { jaTemos: (d: Rascunho) =>
                           <span className="mt-0.5 block truncate text-[13px] text-tinta-2">{(d?.autores ?? i.lido.autores).join(', ') || 'autoria não lida'}</span>
                           {!d && <span className="block text-[13px] text-tinta-2">procurando…</span>}
                           {d && i.repetido && <span className="block text-[13px] font-semibold text-fora-tinta">{i.repetido.livro.desejo ? 'estava na lista de desejos: sai de lá' : 'já está no acervo'}</span>}
-                          {d && !i.repetido && !i.achado && <span className="block text-[13px] text-tinta-2">não está nas bases: salva com o que a lombada diz</span>}
+                          {d && !i.repetido && i.naFoto && <span className="block text-[13px] font-semibold text-fora-tinta">aparece duas vezes na foto</span>}
+                          {d && !i.repetido && !i.naFoto && !i.achado && <span className="block text-[13px] text-tinta-2">não está nas bases: salva com o que a lombada diz</span>}
                         </span>
                       </label>
                     </li>

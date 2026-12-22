@@ -1,6 +1,7 @@
 import { Check, Gift, Lightbulb, Loader2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { novoId, salvarLivro } from '../lib/acoes'
+import { repetidos } from '../lib/repetidos'
 import { completar, type Achado } from '../lib/busca-livro'
 import type { Acervo, Pessoas } from '../lib/ganchos'
 import { classificarAcervo, pedirIndicacao, type Indicacoes } from '../lib/indicar'
@@ -145,7 +146,8 @@ export function Indicar({ pergunta, acervo, pessoas, onAbrir, onFechar, recarreg
               </h3>
               <ul className="divide-y divide-filete">
                 {r.paraConhecer.map(({ achado: a, motivo }) => {
-                  const guardado = guardados.has(a.titulo)
+                  const jaTem = repetidos({ ...a, colecao: null, volume: null }, [...acervo.fichas, ...acervo.desejos])[0]?.ficha
+                  const guardado = guardados.has(a.titulo) || !!jaTem
                   return (
                     <li key={a.titulo} className="flex gap-3 py-3">
                       <CapaImagem id={a.titulo} titulo={a.titulo} autor={a.autores[0]} url={a.capa_url} className="w-14 shrink-0" />
@@ -160,7 +162,7 @@ export function Indicar({ pergunta, acervo, pessoas, onAbrir, onFechar, recarreg
                           className={`mt-2 flex h-10 items-center gap-1.5 px-3 text-[14px] font-medium ${guardado ? 'text-tinta-2' : 'ring-1 ring-tinta ring-inset'}`}
                         >
                           {guardado ? <Check size={16} aria-hidden="true" /> : <Gift size={16} aria-hidden="true" />}
-                          {guardado ? 'na lista de desejos' : 'quero ter'}
+                          {jaTem && !jaTem.livro.desejo ? 'já está no acervo' : guardado ? 'na lista de desejos' : 'quero ter'}
                         </button>
                       </div>
                     </li>

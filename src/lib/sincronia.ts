@@ -65,13 +65,22 @@ export async function guardarFoto(livroId: string, blob: Blob) {
 }
 
 let enviando: Promise<void> | null = null
+let deNovo = false
 
 export function enviarFila(): Promise<void> {
-  if (!enviando) {
-    enviando = enviarFilaAgora().finally(() => {
-      enviando = null
-    })
+  // chegou coisa nova durante um envio (ex.: a foto logo depois do livro): passa a fila mais uma vez no fim
+  if (enviando) {
+    deNovo = true
+    return enviando
   }
+  enviando = (async () => {
+    do {
+      deNovo = false
+      await enviarFilaAgora()
+    } while (deNovo)
+  })().finally(() => {
+    enviando = null
+  })
   return enviando
 }
 

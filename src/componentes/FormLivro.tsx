@@ -1,9 +1,9 @@
 import { grafiaDaCasa } from '../lib/colecoes'
-import { Camera, Loader2, MapPin, ScanText } from 'lucide-react'
+import { Camera, Images, Loader2, MapPin, ScanText } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { lerCapaComIA } from '../lib/busca-livro'
 import { caminhoDe } from '../lib/ganchos'
-import { comprimir } from '../lib/imagem'
+import { comprimir, pedirFoto } from '../lib/imagem'
 import { GENEROS, soDaLista } from '../lib/generos'
 import { isbn13 } from '../lib/texto'
 import type { Livro, Lugar } from '../lib/tipos'
@@ -57,6 +57,7 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
   const [foto, setFoto] = useState<Blob | null | undefined>(fotoInicial ?? undefined)
   const [fotoUrl, setFotoUrl] = useState<string | null>(null)
   const [erro, setErro] = useState('')
+  const [erroFoto, setErroFoto] = useState(false)
   const arquivo = useRef<HTMLInputElement>(null)
   const verso = useRef<HTMLInputElement>(null)
   const [lendoVerso, setLendoVerso] = useState<'' | 'lendo' | 'nada' | 'sem-ia'>('')
@@ -78,7 +79,9 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
   async function lerVerso(f: File) {
     setLendoVerso('lendo')
     // texto pequeno pede foto maior que a da capa
-    const lido = await lerCapaComIA(await comprimir(f, 1280)).catch(() => null)
+    const foto = await comprimir(f, 1280).catch(() => null)
+    if (!foto) return setLendoVerso('nada')
+    const lido = await lerCapaComIA(foto).catch(() => null)
     if (!lido) return setLendoVerso('sem-ia')
     if (lido === 'nao-e-livro' || (!lido.sinopse && !lido.autores.length)) return setLendoVerso('nada')
     setD((atual) => ({
@@ -141,20 +144,30 @@ export function FormLivro({ id, inicial, fotoInicial, fotoAtualUrl, lugarId, lug
       <div className="flex gap-4">
         <div className="w-[34%] shrink-0">
           <CapaImagem id={id} titulo={d.titulo || 'sem título'} autor={d.autores.split(',')[0]} url={imagem} />
-          <button type="button" onClick={() => arquivo.current?.click()} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 text-[14px] font-medium ring-1 ring-tinta/30 ring-inset">
+          <button type="button" onClick={() => pedirFoto(arquivo.current, 'camera')} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 text-[14px] font-medium ring-1 ring-tinta/30 ring-inset">
             <Camera size={17} aria-hidden="true" /> {foto || fotoAtualUrl ? 'trocar foto' : 'foto da capa'}
           </button>
+          <button type="button" onClick={() => pedirFoto(arquivo.current, 'galeria')} className="mt-1.5 flex h-11 w-full items-center justify-center gap-1.5 text-[14px] font-medium ring-1 ring-tinta/30 ring-inset">
+            <Images size={17} aria-hidden="true" /> da galeria
+          </button>
+          {erroFoto && (
+            <p role="alert" className="mt-1 text-[13px] font-semibold text-erro">
+              Não deu para abrir essa imagem. Tente outra, em JPG ou PNG.
+            </p>
+          )}
           <input
             ref={arquivo}
             type="file"
             accept="image/*"
-            capture="environment"
             className="sr-only"
             tabIndex={-1}
             onChange={async (e) => {
               const f = e.target.files?.[0]
               e.target.value = ''
-              if (f) setFoto(await comprimir(f))
+              if (!f) return
+              const pequena = await comprimir(f).catch(() => null)
+              setErroFoto(!pequena)
+              if (pequena) setFoto(pequena)
             }}
           />
         </div>

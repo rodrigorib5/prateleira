@@ -1,6 +1,31 @@
+/** Abre a câmera ou a galeria pelo mesmo campo de arquivo (com "capture" o celular só oferece a câmera). */
+export function pedirFoto(campo: HTMLInputElement | null, origem: 'camera' | 'galeria') {
+  if (!campo) return
+  if (origem === 'camera') campo.setAttribute('capture', 'environment')
+  else campo.removeAttribute('capture')
+  campo.click()
+}
+
+/** Decodifica a foto. Se o navegador não abre direto (alguns formatos da galeria), tenta como imagem comum. */
+async function abrir(arquivo: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(arquivo, { imageOrientation: 'from-image' })
+  } catch {
+    const url = URL.createObjectURL(arquivo)
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      return await createImageBitmap(img)
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+}
+
 /** Reduz a foto para caber no plano grátis: 640px no lado maior, WebP (ou JPEG no Safari antigo). */
 export async function comprimir(arquivo: Blob, lado = 640): Promise<Blob> {
-  const bmp = await createImageBitmap(arquivo, { imageOrientation: 'from-image' })
+  const bmp = await abrir(arquivo)
   const escala = Math.min(1, lado / Math.max(bmp.width, bmp.height))
   const w = Math.round(bmp.width * escala)
   const h = Math.round(bmp.height * escala)
