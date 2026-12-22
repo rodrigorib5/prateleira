@@ -29,7 +29,10 @@ export function Folha({ aberta, titulo, onFechar, children, rodape }: Props) {
       ref={ref}
       className="folha"
       aria-label={titulo}
-      onClose={onFechar}
+      // o React faz o "close" subir: sem isto, fechar uma folha aberta de dentro de outra fecharia as duas
+      onClose={(e) => {
+        if (e.target === ref.current) onFechar()
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onFechar()
       }}
